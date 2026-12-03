@@ -1,0 +1,42 @@
+# CLion / CMake / Build directories
+.idea/
+cmake-build-*/
+build/
+out/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+
+# Visual Studio user-specific & build artifacts
+.vs/
+x64/
+x86/
+Debug/
+Release/
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.user
+*.suo
+*.sdf
+*.opensdf
+ipch/
+*.tlog
+*.log
+*.lastbuildstate
+*.idb
+*.ipdb
+*.iobj
+
+# Local FreeGLUT binaries (avoid mixing MinGW .a and MSVC .lib in Git)
+libs/freeglut/*
+!libs/freeglut/README.txt
+
+# Runtime / local game state
+best_score.txt
+
+# OS / Editor clutter
+Thumbs.db
+.DS_Store
+*.swp
