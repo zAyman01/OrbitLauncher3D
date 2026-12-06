@@ -13,17 +13,17 @@ Vec3 bodyGravityAccel(const Vec3& satPos, const Body& body) {
     const float dz = body.pos.z - satPos.z;
 
     const float distSq = dx * dx + dy * dy + dz * dz;
-    const float dist = std::sqrt(distSq);
-    if (dist < 1e-6f) {
+    if (distSq < 1e-12f) {
         return {0.0f, 0.0f, 0.0f};
     }
 
+    const float dist = std::sqrt(distSq);
     const float accelMag = (GRAVITY_G * body.mass) / (distSq + GRAVITY_SOFTENING_SQ);
-    const float invDist = 1.0f / dist;
+    const float scale = accelMag / dist;
     return {
-        accelMag * dx * invDist,
-        accelMag * dy * invDist,
-        accelMag * dz * invDist
+        dx * scale,
+        dy * scale,
+        dz * scale
     };
 }
 } // namespace

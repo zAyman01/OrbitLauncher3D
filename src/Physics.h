@@ -11,6 +11,11 @@ constexpr float FIXED_DT = 1.0f / 120.0f;
 constexpr float GRAVITY_G = 320.0f;
 constexpr float GRAVITY_SOFTENING_SQ = 0.01f;
 
+// Computes the moon's 3D body state at `simTime` along a circular orbit around (0, 0, 0).
+// Units: `initialAngle` in radians, `orbitSpeed` in rad/s, `inclinationDeg` in degrees.
+// Callers must check `moon.enabled` first. Position is
+// `(R*cos(a), R*sin(a)*sin(inc), R*sin(a)*cos(inc))`; for Renderer guide rings, sample
+// `computeMoonBody` directly or apply `glRotatef(-moon.inclinationDeg, 1, 0, 0)` to an X-Z circle.
 Body computeMoonBody(const MoonConfig& moon, float simTime);
 
 Vec3 computeGravityAccel(const Vec3& satPos, const Body& planet, const Body* moonOpt);
