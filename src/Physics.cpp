@@ -1,23 +1,61 @@
 #include "Physics.h"
+#include <cmath>
 
 // Owner: Member 1 (Tech Lead — Physics & Core Engine)
 
+namespace {
+constexpr float PI_F = 3.14159265358979323846f;
+constexpr float DEG_TO_RAD = PI_F / 180.0f;
+
+Vec3 bodyGravityAccel(const Vec3& satPos, const Body& body) {
+    const float dx = body.pos.x - satPos.x;
+    const float dy = body.pos.y - satPos.y;
+    const float dz = body.pos.z - satPos.z;
+
+    const float distSq = dx * dx + dy * dy + dz * dz;
+    if (distSq < 1e-12f) {
+        return {0.0f, 0.0f, 0.0f};
+    }
+
+    const float dist = std::sqrt(distSq);
+    const float accelMag = (GRAVITY_G * body.mass) / (distSq + GRAVITY_SOFTENING_SQ);
+    const float scale = accelMag / dist;
+    return {
+        dx * scale,
+        dy * scale,
+        dz * scale
+    };
+}
+} // namespace
+
+Body computeMoonBody(const MoonConfig& moon, float simTime) {
+    const float angle = moon.initialAngle + simTime * moon.orbitSpeed;
+    const float incRad = moon.inclinationDeg * DEG_TO_RAD;
+
+    const float cosA = std::cos(angle);
+    const float sinA = std::sin(angle);
+
+    const Vec3 moonPos{
+        moon.orbitRadius * cosA,
+        moon.orbitRadius * sinA * std::sin(incRad),
+        moon.orbitRadius * sinA * std::cos(incRad)
+    };
+    return Body{moonPos, moon.radius, moon.mass};
+}
+
 Vec3 computeGravityAccel(const Vec3& satPos, const Body& planet, const Body* moonOpt) {
-    // TODO (Member 1): Implement 3D inverse-square gravity using dx, dy, dz and
-    // dist = sqrt(dx*dx + dy*dy + dz*dz) for the planet and optional orbiting moon.
-    (void)satPos;
-    (void)planet;
-    (void)moonOpt;
-    return {0.0f, 0.0f, 0.0f};
+    Vec3 accel = bodyGravityAccel(satPos, planet);
+    if (moonOpt != nullptr) {
+        accel += bodyGravityAccel(satPos, *moonOpt);
+    }
+    return accel;
 }
 
 void stepSatellite(Vec3& pos, Vec3& vel, const Body& planet, const Body* moonOpt, float dt) {
-    // TODO (Member 1): Implement Semi-Implicit Euler integration with computeGravityAccel().
-    (void)pos;
-    (void)vel;
-    (void)planet;
-    (void)moonOpt;
-    (void)dt;
+    const Vec3 accel = computeGravityAccel(pos, planet, moonOpt);
+    // Semi-Implicit Euler: update velocity first, then advance position.
+    vel += accel * dt;
+    pos += vel * dt;
 }
 
 std::vector<Vec3> predictTrajectory(const LevelData& level,
@@ -25,7 +63,7 @@ std::vector<Vec3> predictTrajectory(const LevelData& level,
                                     const Vec3& startVel,
                                     float simTime,
                                     int steps) {
-    // TODO (Member 1): Simulate forward `steps` iterations using stepSatellite()
+    // TODO (Member 1 - Issue #6): Simulate forward `steps` iterations using stepSatellite()
     // (including predicted moon motion) and return sampled 3D preview points.
     (void)level;
     (void)startPos;
