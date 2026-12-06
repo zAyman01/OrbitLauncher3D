@@ -54,6 +54,14 @@ inline float length(const Vec3& v) {
     return std::sqrt(lengthSq(v));
 }
 
+inline float distanceSq(const Vec3& a, const Vec3& b) {
+    return lengthSq(a - b);
+}
+
+inline float distance(const Vec3& a, const Vec3& b) {
+    return length(a - b);
+}
+
 inline Vec3 normalize(const Vec3& v) {
     const float len = length(v);
     if (len < 1e-6f) {
