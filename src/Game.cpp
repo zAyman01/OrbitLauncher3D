@@ -61,27 +61,38 @@ bool crossedCheckpoint(
         b.y * cp.normal.y +
         b.z * cp.normal.z;
 
-    if (!(prevSide < 0.0f && currentSide >= 0.0f))
+    // Must cross the checkpoint plane
+    if (prevSide * currentSide > 0.0f)
         return false;
 
+    // Must be close enough to the ring center
     float dx = current.x - cp.pos.x;
     float dy = current.y - cp.pos.y;
     float dz = current.z - cp.pos.z;
 
-    float distanceSq = dx * dx + dy * dy + dz * dz;
+    float distanceSq =
+        dx * dx +
+        dy * dy +
+        dz * dz;
 
     return distanceSq <= cp.radius * cp.radius;
 }
 
 void launch(GameContext& ctx)
 {
-    LevelData& level = ctx.levels[ctx.currentLevelIndex];
+    LevelData& level =
+        ctx.levels[ctx.currentLevelIndex];
 
-    Vec3 dir = aimDirection(ctx.yawDeg, ctx.pitchDeg);
+    Vec3 dir =
+        aimDirection(
+            ctx.yawDeg,
+            ctx.pitchDeg
+        );
 
     float speed =
         level.minSpeed +
-        (level.maxSpeed - level.minSpeed) * ctx.power;
+        (level.maxSpeed - level.minSpeed) *
+        ctx.power;
 
     ctx.satVel = dir * speed;
     ctx.state = GameState::FLYING;
@@ -110,6 +121,7 @@ void loadLevel(GameContext& ctx, int levelIndex)
 
     ctx.currentLevelIndex = levelIndex;
     ctx.attempts = 1;
+
     resetAttempt(ctx);
 }
 
@@ -119,18 +131,34 @@ void resetAttempt(GameContext& ctx)
     if (ctx.levels.empty())
         return;
 
-    LevelData& level = ctx.levels[ctx.currentLevelIndex];
+    LevelData& level =
+        ctx.levels[ctx.currentLevelIndex];
 
     ctx.state = GameState::AIMING;
-    ctx.satPos = level.launchPos;
-    ctx.satPrevPos = level.launchPos;
-    ctx.satVel = {0, 0, 0};
 
-    ctx.fuel = level.maxFuel;
-    ctx.nextCheckpoint = 0;
-    ctx.simTime = 0.0f;
-    ctx.burstTimer = 0.0f;
-    ctx.fixedAccumulator = 0.0f;
+    ctx.satPos =
+        level.launchPos;
+
+    ctx.satPrevPos =
+        level.launchPos;
+
+    ctx.satVel =
+        {0, 0, 0};
+
+    ctx.fuel =
+        level.maxFuel;
+
+    ctx.nextCheckpoint =
+        0;
+
+    ctx.simTime =
+        0.0f;
+
+    ctx.burstTimer =
+        0.0f;
+
+    ctx.fixedAccumulator =
+        0.0f;
 
     ctx.trailPoints.clear();
     ctx.previewPoints.clear();
@@ -142,26 +170,42 @@ void resetAttempt(GameContext& ctx)
 }
 
 
-void updateGame(GameContext& ctx, float realDt)
+void updateGame(
+    GameContext& ctx,
+    float realDt)
 {
-    if (ctx.levels.empty() || ctx.state != GameState::FLYING)
+    if (ctx.levels.empty() ||
+        ctx.state != GameState::FLYING)
         return;
 
-    realDt = std::min(realDt, 0.1f);
-    ctx.fixedAccumulator += realDt;
+    realDt =
+        std::min(realDt, 0.1f);
+
+    ctx.fixedAccumulator +=
+        realDt;
 
     while (ctx.fixedAccumulator >= FIXED_DT) {
 
-        ctx.fixedAccumulator -= FIXED_DT;
+        ctx.fixedAccumulator -=
+            FIXED_DT;
 
-        LevelData& level = ctx.levels[ctx.currentLevelIndex];
+        LevelData& level =
+            ctx.levels[ctx.currentLevelIndex];
 
-        ctx.satPrevPos = ctx.satPos;
-        ctx.simTime += FIXED_DT;
+        ctx.satPrevPos =
+            ctx.satPos;
 
-        if (ctx.burstTimer > 0.0f)
+        ctx.simTime +=
+            FIXED_DT;
+
+        if (ctx.burstTimer > 0.0f) {
+
             ctx.burstTimer =
-                std::max(0.0f, ctx.burstTimer - FIXED_DT);
+                std::max(
+                    0.0f,
+                    ctx.burstTimer - FIXED_DT
+                );
+        }
 
         ctx.trailPoints.push_back({
             ctx.satPos,
@@ -172,20 +216,28 @@ void updateGame(GameContext& ctx, float realDt)
             p.age += FIXED_DT;
 
         while (ctx.trailPoints.size() > 120)
-            ctx.trailPoints.erase(ctx.trailPoints.begin());
+            ctx.trailPoints.erase(
+                ctx.trailPoints.begin()
+            );
 
-        updateAsteroids(level, ctx.simTime);
+        updateAsteroids(
+            level,
+            ctx.simTime
+        );
 
         Body moon;
         Body* moonPtr = nullptr;
 
         if (level.moon.enabled) {
-            moon = computeMoonBody(
-                level.moon,
-                ctx.simTime
-            );
 
-            moonPtr = &moon;
+            moon =
+                computeMoonBody(
+                    level.moon,
+                    ctx.simTime
+                );
+
+            moonPtr =
+                &moon;
         }
 
         stepSatellite(
@@ -196,50 +248,71 @@ void updateGame(GameContext& ctx, float realDt)
             FIXED_DT
         );
 
-        ctx.fuel -= 0.05f * FIXED_DT;
+        ctx.fuel -=
+            0.05f * FIXED_DT;
 
         if (ctx.fuel <= 0.0f) {
+
             ctx.fuel = 0.0f;
-            ctx.state = GameState::CRASHED;
+            ctx.state =
+                GameState::CRASHED;
+
             return;
         }
 
+        // Planet collision
         if (collision(
                 ctx.satPos,
                 level.planet.pos,
-                level.planet.radius + ctx.satRadius)) {
+                level.planet.radius +
+                ctx.satRadius)) {
 
-            ctx.state = GameState::CRASHED;
+            ctx.state =
+                GameState::CRASHED;
+
             return;
         }
 
+        // Moon collision
         if (level.moon.enabled &&
             collision(
                 ctx.satPos,
                 moon.pos,
-                moon.radius + ctx.satRadius)) {
+                moon.radius +
+                ctx.satRadius)) {
 
-            ctx.state = GameState::CRASHED;
+            ctx.state =
+                GameState::CRASHED;
+
             return;
         }
 
-        for (const Asteroid& a : level.asteroids) {
+        // Asteroid collision
+        for (const Asteroid& a :
+             level.asteroids) {
 
             if (collision(
                     ctx.satPos,
                     a.currentPos,
-                    a.radius + ctx.satRadius)) {
+                    a.radius +
+                    ctx.satRadius)) {
 
-                ctx.state = GameState::CRASHED;
+                ctx.state =
+                    GameState::CRASHED;
+
                 return;
             }
         }
 
+        // Checkpoint
         if (ctx.nextCheckpoint <
-            static_cast<int>(level.checkpoints.size())) {
+            static_cast<int>(
+                level.checkpoints.size())) {
 
             Checkpoint& cp =
-                level.checkpoints[ctx.nextCheckpoint];
+                level.checkpoints[
+                    ctx.nextCheckpoint
+                ];
 
             if (crossedCheckpoint(
                     ctx.satPrevPos,
@@ -247,19 +320,24 @@ void updateGame(GameContext& ctx, float realDt)
                     cp)) {
 
                 cp.passed = true;
+
                 ctx.nextCheckpoint++;
 
                 if (ctx.nextCheckpoint >=
-                    static_cast<int>(level.checkpoints.size())) {
+                    static_cast<int>(
+                        level.checkpoints.size())) {
 
                     if (ctx.currentLevelIndex + 1 <
-                        static_cast<int>(ctx.levels.size())) {
+                        static_cast<int>(
+                            ctx.levels.size())) {
 
-                        ctx.state = GameState::LEVEL_WON;
+                        ctx.state =
+                            GameState::LEVEL_WON;
 
                     } else {
 
-                        ctx.state = GameState::CAMPAIGN_WON;
+                        ctx.state =
+                            GameState::CAMPAIGN_WON;
                     }
 
                     return;
@@ -270,86 +348,140 @@ void updateGame(GameContext& ctx, float realDt)
 }
 
 
-void handleKeyDown(GameContext& ctx, unsigned char key)
+void handleKeyDown(
+    GameContext& ctx,
+    unsigned char key)
 {
-    if (key == 'r' || key == 'R') {
+    // Reset
+    if (key == 'r' ||
+        key == 'R') {
 
         resetAttempt(ctx);
     }
 
-    else if (key == 'p' || key == 'P') {
+    // Pause
+    else if (key == 'p' ||
+             key == 'P') {
 
-        if (ctx.state == GameState::FLYING)
-            ctx.state = GameState::PAUSED;
+        if (ctx.state ==
+            GameState::FLYING) {
 
-        else if (ctx.state == GameState::PAUSED)
-            ctx.state = GameState::FLYING;
+            ctx.state =
+                GameState::PAUSED;
+        }
+
+        else if (ctx.state ==
+                 GameState::PAUSED) {
+
+            ctx.state =
+                GameState::FLYING;
+        }
     }
 
+    // Launch / Next Level
     else if (key == ' ') {
 
-        if (ctx.state == GameState::AIMING)
-            launch(ctx);
+        if (ctx.state ==
+            GameState::AIMING) {
 
-        else if (ctx.state == GameState::LEVEL_WON)
+            launch(ctx);
+        }
+
+        else if (ctx.state ==
+                 GameState::LEVEL_WON) {
+
             loadLevel(
                 ctx,
                 ctx.currentLevelIndex + 1
             );
+        }
     }
 
-    else if ((key == 'w' || key == 'W') &&
-             ctx.state == GameState::AIMING) {
+    // Pitch Up
+    else if ((key == 'w' ||
+              key == 'W') &&
+             ctx.state ==
+             GameState::AIMING) {
 
-        ctx.pitchDeg = std::min(
-            ctx.pitchDeg + 5.0f,
-            75.0f
-        );
+        ctx.pitchDeg =
+            std::min(
+                ctx.pitchDeg + 5.0f,
+                75.0f
+            );
     }
 
-    else if ((key == 's' || key == 'S') &&
-             ctx.state == GameState::AIMING) {
+    // Pitch Down
+    else if ((key == 's' ||
+              key == 'S') &&
+             ctx.state ==
+             GameState::AIMING) {
 
-        ctx.pitchDeg = std::max(
-            ctx.pitchDeg - 5.0f,
-            -75.0f
-        );
+        ctx.pitchDeg =
+            std::max(
+                ctx.pitchDeg - 5.0f,
+                -75.0f
+            );
     }
 
-    else if (key == 't' || key == 'T') {
+    // Burst
+    else if (key == 't' ||
+             key == 'T') {
 
-        if (ctx.state == GameState::FLYING &&
+        if (ctx.state ==
+                GameState::FLYING &&
             ctx.fuel >= 8.0f) {
 
-            ctx.satVel = ctx.satVel * 1.5f;
-            ctx.fuel -= 8.0f;
-            ctx.burstTimer = 0.2f;
+            ctx.satVel =
+                ctx.satVel * 1.5f;
+
+            ctx.fuel -=
+                8.0f;
+
+            ctx.burstTimer =
+                0.2f;
         }
     }
 }
 
 
-void handleSpecialKey(GameContext& ctx, int key)
+void handleSpecialKey(
+    GameContext& ctx,
+    int key)
 {
-    if (ctx.state != GameState::AIMING)
+    if (ctx.state !=
+        GameState::AIMING)
         return;
 
-    if (key == GLUT_KEY_LEFT)
+    // Yaw Left
+    if (key == GLUT_KEY_LEFT) {
+
         ctx.yawDeg -= 5.0f;
+    }
 
-    else if (key == GLUT_KEY_RIGHT)
+    // Yaw Right
+    else if (key == GLUT_KEY_RIGHT) {
+
         ctx.yawDeg += 5.0f;
+    }
 
-    else if (key == GLUT_KEY_UP)
-        ctx.power = std::min(
-            ctx.power + 0.05f,
-            1.0f
-        );
+    // Increase Power
+    else if (key == GLUT_KEY_UP) {
 
-    else if (key == GLUT_KEY_DOWN)
-        ctx.power = std::max(
-            ctx.power - 0.05f,
-            0.05f
-        );
+        ctx.power =
+            std::min(
+                ctx.power + 0.05f,
+                1.0f
+            );
+    }
+
+    // Decrease Power
+    else if (key == GLUT_KEY_DOWN) {
+
+        ctx.power =
+            std::max(
+                ctx.power - 0.05f,
+                0.05f
+            );
+    }
 }
 ```
