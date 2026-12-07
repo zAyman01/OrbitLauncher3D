@@ -128,6 +128,9 @@ void updateGame(GameContext& ctx, float realDt)
         ctx.satPrevPos = ctx.satPos;
         ctx.simTime += FIXED_DT;
 
+        if (ctx.burstTimer > 0.0f)
+           ctx.burstTimer = std::max(0.0f, ctx.burstTimer - FIXED_DT);
+
         ctx.trailPoints.push_back({ctx.satPos, 0.0f});
 
         for (auto& p : ctx.trailPoints)
