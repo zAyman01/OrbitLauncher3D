@@ -44,9 +44,6 @@ struct GameContext {
     float simTime = 0.0f;
     float burstTimer = 0.0f;
 
-    float simTime = 0.0f;
-    float burstTimer = 0.0f;
-
     float fixedAccumulator = 0.0f;
             
 
