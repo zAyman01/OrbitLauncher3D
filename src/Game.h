@@ -44,6 +44,12 @@ struct GameContext {
     float simTime = 0.0f;
     float burstTimer = 0.0f;
 
+    float simTime = 0.0f;
+    float burstTimer = 0.0f;
+
+    float fixedAccumulator = 0.0f;
+            
+
     std::vector<TrailPoint> trailPoints;
     std::vector<Vec3> previewPoints;
     std::array<int, 5> bestScores{0, 0, 0, 0, 0};
