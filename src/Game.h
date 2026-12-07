@@ -37,12 +37,19 @@ struct GameContext {
     int attempts = 1;
     int nextCheckpoint = 0;
 
-    float yawDeg = 90.0f;
+    float yawDeg = -90.0f;
     float pitchDeg = 0.0f;
-    float power = 0.5f;
+    float power = 0.45f;
 
     float simTime = 0.0f;
     float burstTimer = 0.0f;
+    float fixedAccumulator = 0.0f;
+    float trailSampleTimer = 0.0f;
+    float burstCooldown = 0.0f;
+
+    int lastLevelScore = 0;
+    int lastLevelStars = 0;
+    const char* crashReason = "";
 
     std::vector<TrailPoint> trailPoints;
     std::vector<Vec3> previewPoints;
