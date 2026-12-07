@@ -13,7 +13,7 @@ void drawMoonOrbit(const Body& planet, const MoonConfig& moon)
 {
     if (!moon.enabled)
         return;
-
+    
     glPushMatrix();
 
     glTranslatef(
