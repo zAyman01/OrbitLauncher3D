@@ -39,7 +39,7 @@ bool collision(const Vec3& a, const Vec3& b, float radius)
     float y = a.y - b.y;
     float z = a.z - b.z;
 
-    return x*x + y*y + z*z <= radius * radius;
+    return x * x + y * y + z * z <= radius * radius;
 }
 
 void launch(GameContext& ctx)
@@ -131,12 +131,10 @@ void updateGame(GameContext& ctx, float realDt)
         ctx.trailPoints.push_back({ctx.satPos, 0.0f});
 
         for (auto& p : ctx.trailPoints)
-        p.age += FIXED_DT;
+            p.age += FIXED_DT;
 
-       while (ctx.trailPoints.size() > 120)
-       ctx.trailPoints.erase(ctx.trailPoints.begin());
-
-       updateAsteroids(level, ctx.simTime);
+        while (ctx.trailPoints.size() > 120)
+            ctx.trailPoints.erase(ctx.trailPoints.begin());
 
         updateAsteroids(level, ctx.simTime);
 
@@ -210,10 +208,14 @@ void updateGame(GameContext& ctx, float realDt)
                     static_cast<int>(level.checkpoints.size())) {
 
                     if (ctx.currentLevelIndex + 1 <
-                        static_cast<int>(ctx.levels.size()))
+                        static_cast<int>(ctx.levels.size())) {
+
                         ctx.state = GameState::LEVEL_WON;
-                    else
+
+                    } else {
+
                         ctx.state = GameState::CAMPAIGN_WON;
+                    }
 
                     return;
                 }
@@ -226,6 +228,7 @@ void updateGame(GameContext& ctx, float realDt)
 void handleKeyDown(GameContext& ctx, unsigned char key)
 {
     if (key == 'r' || key == 'R') {
+
         resetAttempt(ctx);
     }
 
@@ -238,14 +241,15 @@ void handleKeyDown(GameContext& ctx, unsigned char key)
             ctx.state = GameState::FLYING;
     }
 
-  else if (key == ' ') {
+    else if (key == ' ') {
 
-    if (ctx.state == GameState::AIMING)
-        launch(ctx);
+        if (ctx.state == GameState::AIMING)
+            launch(ctx);
 
-    else if (ctx.state == GameState::LEVEL_WON)
-        loadLevel(ctx, ctx.currentLevelIndex + 1);
-}
+        else if (ctx.state == GameState::LEVEL_WON)
+            loadLevel(ctx, ctx.currentLevelIndex + 1);
+    }
+
     else if ((key == 'w' || key == 'W') &&
              ctx.state == GameState::AIMING) {
 
