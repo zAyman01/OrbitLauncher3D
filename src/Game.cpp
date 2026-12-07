@@ -128,6 +128,16 @@ void updateGame(GameContext& ctx, float realDt)
         ctx.satPrevPos = ctx.satPos;
         ctx.simTime += FIXED_DT;
 
+        ctx.trailPoints.push_back({ctx.satPos, 0.0f});
+
+        for (auto& p : ctx.trailPoints)
+        p.age += FIXED_DT;
+
+       while (ctx.trailPoints.size() > 120)
+       ctx.trailPoints.erase(ctx.trailPoints.begin());
+
+       updateAsteroids(level, ctx.simTime);
+
         updateAsteroids(level, ctx.simTime);
 
         Body moon;
