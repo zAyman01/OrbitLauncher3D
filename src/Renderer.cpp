@@ -6,9 +6,74 @@
 // Owner: Member 3 (3D Scene, Lighting & Camera)
 
 namespace {
-constexpr float DEG_TO_RAD = 3.1415926535f / 180.0f;
+constexpr float PI_F = 3.1415926535f;
+constexpr float DEG_TO_RAD = PI_F / 180.0f;
+}
+void drawMoonOrbit(const Body& planet, const MoonConfig& moon)
+{
+    if (!moon.enabled)
+        return;
+
+    glPushMatrix();
+
+    glTranslatef(
+        planet.pos.x,
+        planet.pos.y,
+        planet.pos.z
+    );
+
+    glRotatef(moon.inclinationDeg, 1.0f, 0.0f, 0.0f);
+
+    glDisable(GL_LIGHTING);
+    glColor3f(0.45f, 0.55f, 0.75f);
+
+    glBegin(GL_LINE_LOOP);
+
+    for (int i = 0; i < 120; i++)
+    {
+        float angle = 2.0f * PI_F * i / 120.0f;
+
+        float x = moon.orbitRadius * std::cos(angle);
+        float z = moon.orbitRadius * std::sin(angle);
+
+        glVertex3f(x, 0.0f, z);
+    }
+
+    glEnd();
+
+    glEnable(GL_LIGHTING);
+
+    glPopMatrix();
 }
 
+void drawMoon(const Body& planet, const MoonConfig& moon, float simTime)
+{
+    if (!moon.enabled)
+        return;
+
+    float angle = moon.initialAngle + simTime * moon.orbitSpeed;
+
+    float inclination = moon.inclinationDeg * DEG_TO_RAD;
+
+    float localX = moon.orbitRadius * std::cos(angle);
+    float localZ = moon.orbitRadius * std::sin(angle);
+
+    Vec3 moonPos{
+        planet.pos.x + localX,
+        planet.pos.y + localZ * std::sin(inclination),
+        planet.pos.z + localZ * std::cos(inclination)
+    };
+
+    glPushMatrix();
+
+    glTranslatef(moonPos.x, moonPos.y, moonPos.z);
+
+    glColor3f(0.72f, 0.75f, 0.82f);
+
+    glutSolidSphere(moon.radius, 32, 24);
+
+    glPopMatrix();
+}
 void initOpenGL() {
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_LIGHTING);
@@ -63,15 +128,25 @@ void renderScene(const GameContext& ctx, const CameraState& cam) {
     drawStarfield();
 
     // Lit golden 3D test planet (Phase 1 sanity check)
-    if (!ctx.levels.empty()) {
-        const Body& planet = ctx.levels[ctx.currentLevelIndex].planet;
-        glPushMatrix();
-        glTranslatef(planet.pos.x, planet.pos.y, planet.pos.z);
-        glColor3f(0.95f, 0.72f, 0.18f);
-        glutSolidSphere(planet.radius, 48, 36);
-        glPopMatrix();
-    }
+    // Draw planet and moon
+if (!ctx.levels.empty() &&
+    ctx.currentLevelIndex >= 0 &&
+    ctx.currentLevelIndex < static_cast<int>(ctx.levels.size()))
+{
+    const LevelData& level = ctx.levels[ctx.currentLevelIndex];
+    const Body& planet = level.planet;
 
+    // Draw planet
+    glPushMatrix();
+    glTranslatef(planet.pos.x, planet.pos.y, planet.pos.z);
+    glColor3f(0.95f, 0.72f, 0.18f);
+    glutSolidSphere(planet.radius, 48, 36);
+    glPopMatrix();
+
+    // Draw moon orbit and moon
+    drawMoonOrbit(planet, level.moon);
+    drawMoon(planet, level.moon, ctx.simTime);
+}
     // TODO (Member 3): Render orbiting moon and orbital guide ring when moon.enabled is true.
 
     drawCheckpoints(ctx);
