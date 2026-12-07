@@ -1,67 +1,290 @@
 #include "Game.h"
 #include "Physics.h"
+#include <GL/freeglut.h>
+#include <cmath>
+#include <algorithm>
 
-// Owner: Member 2 (Gameplay, Controls & Level Designer)
+// Owner: Member 2
 
-void initGame(GameContext& ctx) {
-    ctx.levels = createLevels();
-    loadLevel(ctx, 0);
-    // TODO (Member 2): Load persisted best scores from best_score.txt.
+namespace {
+
+Vec3 aimDirection(float yaw, float pitch)
+{
+    const float y = yaw * 3.14159265f / 180.0f;
+    const float p = pitch * 3.14159265f / 180.0f;
+
+    return {
+        std::cos(y) * std::cos(p),
+        std::sin(p),
+        std::sin(y) * std::cos(p)
+    };
 }
 
-void loadLevel(GameContext& ctx, int levelIndex) {
-    if (ctx.levels.empty()) {
+void updateAsteroids(LevelData& level, float time)
+{
+    for (Asteroid& a : level.asteroids) {
+        float angle = a.initialAngle + time * a.orbitSpeed;
+
+        a.currentPos = {
+            a.orbitRadius * std::cos(angle),
+            a.yOffset,
+            a.orbitRadius * std::sin(angle)
+        };
+    }
+}
+
+bool collision(const Vec3& a, const Vec3& b, float radius)
+{
+    float x = a.x - b.x;
+    float y = a.y - b.y;
+    float z = a.z - b.z;
+
+    return x*x + y*y + z*z <= radius * radius;
+}
+
+void launch(GameContext& ctx)
+{
+    LevelData& level = ctx.levels[ctx.currentLevelIndex];
+
+    Vec3 dir = aimDirection(ctx.yawDeg, ctx.pitchDeg);
+
+    float speed =
+        level.minSpeed +
+        (level.maxSpeed - level.minSpeed) * ctx.power;
+
+    ctx.satVel = dir * speed;
+    ctx.state = GameState::FLYING;
+}
+
+} // namespace
+
+
+void initGame(GameContext& ctx)
+{
+    ctx.levels = createLevels();
+    loadLevel(ctx, 0);
+}
+
+
+void loadLevel(GameContext& ctx, int levelIndex)
+{
+    if (ctx.levels.empty())
         return;
-    }
-    if (levelIndex < 0 || levelIndex >= static_cast<int>(ctx.levels.size())) {
-        levelIndex = 0;
-    }
+
+    levelIndex = std::clamp(
+        levelIndex,
+        0,
+        static_cast<int>(ctx.levels.size()) - 1
+    );
+
     ctx.currentLevelIndex = levelIndex;
     ctx.attempts = 1;
     resetAttempt(ctx);
 }
 
-void resetAttempt(GameContext& ctx) {
-    if (ctx.levels.empty()) {
+
+void resetAttempt(GameContext& ctx)
+{
+    if (ctx.levels.empty())
         return;
-    }
-    LevelData& lvl = ctx.levels[ctx.currentLevelIndex];
+
+    LevelData& level = ctx.levels[ctx.currentLevelIndex];
+
     ctx.state = GameState::AIMING;
-    ctx.satPos = lvl.launchPos;
-    ctx.satPrevPos = lvl.launchPos;
-    ctx.satVel = {0.0f, 0.0f, 0.0f};
-    ctx.fuel = lvl.maxFuel;
+    ctx.satPos = level.launchPos;
+    ctx.satPrevPos = level.launchPos;
+    ctx.satVel = {0, 0, 0};
+
+    ctx.fuel = level.maxFuel;
     ctx.nextCheckpoint = 0;
     ctx.simTime = 0.0f;
     ctx.burstTimer = 0.0f;
+    ctx.fixedAccumulator = 0.0f;
+
     ctx.trailPoints.clear();
-
-    for (Checkpoint& cp : lvl.checkpoints) {
-        cp.passed = false;
-    }
-
-    // TODO (Member 2): Recompute initial previewPoints using predictTrajectory().
     ctx.previewPoints.clear();
+
+    for (Checkpoint& cp : level.checkpoints)
+        cp.passed = false;
+
+    updateAsteroids(level, 0.0f);
 }
 
-void updateGame(GameContext& ctx, float realDt) {
-    // TODO (Member 2): Implement fixed-timestep accumulator loop (FIXED_DT),
-    // moon/asteroid orbit updates, trail sampling, plane-crossing ring checks,
-    // planet/moon/asteroid crash detection, and star rating calculation.
-    (void)ctx;
-    (void)realDt;
+
+void updateGame(GameContext& ctx, float realDt)
+{
+    if (ctx.levels.empty() || ctx.state != GameState::FLYING)
+        return;
+
+    realDt = std::min(realDt, 0.1f);
+    ctx.fixedAccumulator += realDt;
+
+    while (ctx.fixedAccumulator >= FIXED_DT) {
+
+        ctx.fixedAccumulator -= FIXED_DT;
+
+        LevelData& level = ctx.levels[ctx.currentLevelIndex];
+
+        ctx.satPrevPos = ctx.satPos;
+        ctx.simTime += FIXED_DT;
+
+        updateAsteroids(level, ctx.simTime);
+
+        Body moon;
+        Body* moonPtr = nullptr;
+
+        if (level.moon.enabled) {
+            moon = computeMoonBody(level.moon, ctx.simTime);
+            moonPtr = &moon;
+        }
+
+        stepSatellite(
+            ctx.satPos,
+            ctx.satVel,
+            level.planet,
+            moonPtr,
+            FIXED_DT
+        );
+
+        ctx.fuel -= 0.05f * FIXED_DT;
+
+        if (ctx.fuel <= 0.0f) {
+            ctx.fuel = 0.0f;
+            ctx.state = GameState::CRASHED;
+            return;
+        }
+
+        if (collision(
+                ctx.satPos,
+                level.planet.pos,
+                level.planet.radius + ctx.satRadius)) {
+
+            ctx.state = GameState::CRASHED;
+            return;
+        }
+
+        if (level.moon.enabled &&
+            collision(
+                ctx.satPos,
+                moon.pos,
+                moon.radius + ctx.satRadius)) {
+
+            ctx.state = GameState::CRASHED;
+            return;
+        }
+
+        for (const Asteroid& a : level.asteroids) {
+
+            if (collision(
+                    ctx.satPos,
+                    a.currentPos,
+                    a.radius + ctx.satRadius)) {
+
+                ctx.state = GameState::CRASHED;
+                return;
+            }
+        }
+
+        if (ctx.nextCheckpoint <
+            static_cast<int>(level.checkpoints.size())) {
+
+            Checkpoint& cp =
+                level.checkpoints[ctx.nextCheckpoint];
+
+            if (collision(ctx.satPos, cp.pos, cp.radius)) {
+
+                cp.passed = true;
+                ctx.nextCheckpoint++;
+
+                if (ctx.nextCheckpoint >=
+                    static_cast<int>(level.checkpoints.size())) {
+
+                    if (ctx.currentLevelIndex + 1 <
+                        static_cast<int>(ctx.levels.size()))
+                        ctx.state = GameState::LEVEL_WON;
+                    else
+                        ctx.state = GameState::CAMPAIGN_WON;
+
+                    return;
+                }
+            }
+        }
+    }
 }
 
-void handleKeyDown(GameContext& ctx, unsigned char key) {
-    // TODO (Member 2): Wire W/S (pitch), Space (launch/advance), T (burst),
-    // P (pause/resume), and R (reset attempt).
+
+void handleKeyDown(GameContext& ctx, unsigned char key)
+{
     if (key == 'r' || key == 'R') {
         resetAttempt(ctx);
     }
+
+    else if (key == 'p' || key == 'P') {
+
+        if (ctx.state == GameState::FLYING)
+            ctx.state = GameState::PAUSED;
+
+        else if (ctx.state == GameState::PAUSED)
+            ctx.state = GameState::FLYING;
+    }
+
+    else if (key == ' ' &&
+             ctx.state == GameState::AIMING) {
+
+        launch(ctx);
+    }
+
+    else if ((key == 'w' || key == 'W') &&
+             ctx.state == GameState::AIMING) {
+
+        ctx.pitchDeg = std::min(
+            ctx.pitchDeg + 5.0f,
+            75.0f
+        );
+    }
+
+    else if ((key == 's' || key == 'S') &&
+             ctx.state == GameState::AIMING) {
+
+        ctx.pitchDeg = std::max(
+            ctx.pitchDeg - 5.0f,
+            -75.0f
+        );
+    }
+
+    else if (key == 't' || key == 'T') {
+
+        if (ctx.state == GameState::FLYING &&
+            ctx.fuel >= 8.0f) {
+
+            ctx.satVel = ctx.satVel * 1.5f;
+            ctx.fuel -= 8.0f;
+            ctx.burstTimer = 0.2f;
+        }
+    }
 }
 
-void handleSpecialKey(GameContext& ctx, int key) {
-    // TODO (Member 2): Wire GLUT_KEY_LEFT / RIGHT (yaw) and GLUT_KEY_UP / DOWN (power).
-    (void)ctx;
-    (void)key;
+
+void handleSpecialKey(GameContext& ctx, int key)
+{
+    if (ctx.state != GameState::AIMING)
+        return;
+
+    if (key == GLUT_KEY_LEFT)
+        ctx.yawDeg -= 5.0f;
+
+    else if (key == GLUT_KEY_RIGHT)
+        ctx.yawDeg += 5.0f;
+
+    else if (key == GLUT_KEY_UP)
+        ctx.power = std::min(
+            ctx.power + 0.05f,
+            1.0f
+        );
+
+    else if (key == GLUT_KEY_DOWN)
+        ctx.power = std::max(
+            ctx.power - 0.05f,
+            0.05f
+        );
 }
