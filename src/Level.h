@@ -4,7 +4,6 @@
 #include <vector>
 
 // Owner: Member 2 (Gameplay, Controls & Level Designer)
-// Data contracts for celestial bodies, checkpoints, hazards, and levels 1-5.
 
 struct Body {
     Vec3 pos{0.0f, 0.0f, 0.0f};
