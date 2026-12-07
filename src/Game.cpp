@@ -1,3 +1,4 @@
+```cpp
 #include "Game.h"
 #include "Physics.h"
 #include <GL/freeglut.h>
@@ -40,6 +41,36 @@ bool collision(const Vec3& a, const Vec3& b, float radius)
     float z = a.z - b.z;
 
     return x * x + y * y + z * z <= radius * radius;
+}
+
+bool crossedCheckpoint(
+    const Vec3& previous,
+    const Vec3& current,
+    const Checkpoint& cp)
+{
+    Vec3 a = previous - cp.pos;
+    Vec3 b = current - cp.pos;
+
+    float prevSide =
+        a.x * cp.normal.x +
+        a.y * cp.normal.y +
+        a.z * cp.normal.z;
+
+    float currentSide =
+        b.x * cp.normal.x +
+        b.y * cp.normal.y +
+        b.z * cp.normal.z;
+
+    if (!(prevSide < 0.0f && currentSide >= 0.0f))
+        return false;
+
+    float dx = current.x - cp.pos.x;
+    float dy = current.y - cp.pos.y;
+    float dz = current.z - cp.pos.z;
+
+    float distanceSq = dx * dx + dy * dy + dz * dz;
+
+    return distanceSq <= cp.radius * cp.radius;
 }
 
 void launch(GameContext& ctx)
@@ -129,9 +160,13 @@ void updateGame(GameContext& ctx, float realDt)
         ctx.simTime += FIXED_DT;
 
         if (ctx.burstTimer > 0.0f)
-           ctx.burstTimer = std::max(0.0f, ctx.burstTimer - FIXED_DT);
+            ctx.burstTimer =
+                std::max(0.0f, ctx.burstTimer - FIXED_DT);
 
-        ctx.trailPoints.push_back({ctx.satPos, 0.0f});
+        ctx.trailPoints.push_back({
+            ctx.satPos,
+            0.0f
+        });
 
         for (auto& p : ctx.trailPoints)
             p.age += FIXED_DT;
@@ -145,7 +180,11 @@ void updateGame(GameContext& ctx, float realDt)
         Body* moonPtr = nullptr;
 
         if (level.moon.enabled) {
-            moon = computeMoonBody(level.moon, ctx.simTime);
+            moon = computeMoonBody(
+                level.moon,
+                ctx.simTime
+            );
+
             moonPtr = &moon;
         }
 
@@ -202,7 +241,10 @@ void updateGame(GameContext& ctx, float realDt)
             Checkpoint& cp =
                 level.checkpoints[ctx.nextCheckpoint];
 
-            if (collision(ctx.satPos, cp.pos, cp.radius)) {
+            if (crossedCheckpoint(
+                    ctx.satPrevPos,
+                    ctx.satPos,
+                    cp)) {
 
                 cp.passed = true;
                 ctx.nextCheckpoint++;
@@ -250,7 +292,10 @@ void handleKeyDown(GameContext& ctx, unsigned char key)
             launch(ctx);
 
         else if (ctx.state == GameState::LEVEL_WON)
-            loadLevel(ctx, ctx.currentLevelIndex + 1);
+            loadLevel(
+                ctx,
+                ctx.currentLevelIndex + 1
+            );
     }
 
     else if ((key == 'w' || key == 'W') &&
@@ -307,3 +352,4 @@ void handleSpecialKey(GameContext& ctx, int key)
             0.05f
         );
 }
+```
