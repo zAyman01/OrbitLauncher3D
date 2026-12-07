@@ -228,12 +228,14 @@ void handleKeyDown(GameContext& ctx, unsigned char key)
             ctx.state = GameState::FLYING;
     }
 
-    else if (key == ' ' &&
-             ctx.state == GameState::AIMING) {
+  else if (key == ' ') {
 
+    if (ctx.state == GameState::AIMING)
         launch(ctx);
-    }
 
+    else if (ctx.state == GameState::LEVEL_WON)
+        loadLevel(ctx, ctx.currentLevelIndex + 1);
+}
     else if ((key == 'w' || key == 'W') &&
              ctx.state == GameState::AIMING) {
 
