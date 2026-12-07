@@ -1,31 +1,82 @@
-
 #include "Game.h"
 #include "Physics.h"
 #include <GL/freeglut.h>
-#include <cmath>
 #include <algorithm>
+#include <cmath>
+#include <cstddef>
 
-// Owner: Member 2
+// Owner: Member 2 (Gameplay, Controls & Level Designer)
 
 namespace {
+constexpr float PI_F = 3.14159265358979323846f;
+constexpr float DEG_TO_RAD = PI_F / 180.0f;
 
-Vec3 aimDirection(float yaw, float pitch)
-{
-    const float y = yaw * 3.14159265f / 180.0f;
-    const float p = pitch * 3.14159265f / 180.0f;
+constexpr float MAX_REAL_DT = 0.05f;
 
+constexpr float MIN_PITCH_DEG = -60.0f;
+constexpr float MAX_PITCH_DEG = 60.0f;
+constexpr float YAW_STEP_DEG = 3.0f;
+constexpr float PITCH_STEP_DEG = 3.0f;
+constexpr float POWER_STEP = 0.04f;
+
+constexpr float DEFAULT_YAW_DEG = -90.0f;
+constexpr float DEFAULT_PITCH_DEG = 0.0f;
+constexpr float DEFAULT_POWER = 0.45f;
+
+constexpr float LAUNCH_BASE_FUEL = 5.0f;
+constexpr float LAUNCH_POWER_FUEL_SCALE = 25.0f;
+
+constexpr float BURST_COST = 10.0f;
+constexpr float BURST_DELTA_V = 1.8f;
+constexpr float BURST_COOLDOWN_SEC = 0.25f;
+constexpr float BURST_FLARE_SEC = 0.20f;
+
+constexpr float TRAIL_SAMPLE_INTERVAL = 0.04f;
+constexpr std::size_t MAX_TRAIL_POINTS = 250;
+
+constexpr float MAX_ORBIT_RADIUS = 60.0f;
+constexpr float RING_PASS_TOLERANCE = 0.25f;
+constexpr int PREVIEW_STEPS = 220;
+
+float wrapAngleDeg(float deg) {
+    float wrapped = std::fmod(deg + 180.0f, 360.0f);
+    if (wrapped < 0.0f) {
+        wrapped += 360.0f;
+    }
+    wrapped -= 180.0f;
+    return (wrapped <= -180.0f) ? 180.0f : wrapped;
+}
+
+Vec3 aimDirection(float yawDeg, float pitchDeg) {
+    const float y = yawDeg * DEG_TO_RAD;
+    const float p = pitchDeg * DEG_TO_RAD;
+    const float cosP = std::cos(p);
     return {
-        std::cos(y) * std::cos(p),
+        cosP * std::cos(y),
         std::sin(p),
-        std::sin(y) * std::cos(p)
+        cosP * std::sin(y)
     };
 }
 
-void updateAsteroids(LevelData& level, float time)
-{
-    for (Asteroid& a : level.asteroids) {
-        float angle = a.initialAngle + time * a.orbitSpeed;
+Vec3 launchVelocity(const LevelData& level, float yawDeg, float pitchDeg, float power) {
+    const float clampedPower = clamp(power, 0.0f, 1.0f);
+    const float speed = level.minSpeed + (level.maxSpeed - level.minSpeed) * clampedPower;
+    return aimDirection(yawDeg, pitchDeg) * speed;
+}
 
+void recomputePreview(GameContext& ctx) {
+    if (ctx.levels.empty()) {
+        ctx.previewPoints.clear();
+        return;
+    }
+    const LevelData& level = ctx.levels[static_cast<std::size_t>(ctx.currentLevelIndex)];
+    const Vec3 vel = launchVelocity(level, ctx.yawDeg, ctx.pitchDeg, ctx.power);
+    ctx.previewPoints = predictTrajectory(level, level.launchPos, vel, 0.0f, PREVIEW_STEPS);
+}
+
+void updateAsteroids(LevelData& level, float simTime) {
+    for (Asteroid& a : level.asteroids) {
+        const float angle = a.initialAngle + simTime * a.orbitSpeed;
         a.currentPos = {
             a.orbitRadius * std::cos(angle),
             a.yOffset,
@@ -34,312 +85,214 @@ void updateAsteroids(LevelData& level, float time)
     }
 }
 
-bool collision(const Vec3& a, const Vec3& b, float radius)
-{
-    float x = a.x - b.x;
-    float y = a.y - b.y;
-    float z = a.z - b.z;
-
-    return x * x + y * y + z * z <= radius * radius;
+bool spheresCollide(const Vec3& a, const Vec3& b, float combinedRadius) {
+    return distanceSq(a, b) <= combinedRadius * combinedRadius;
 }
 
-bool crossedCheckpoint(
-    const Vec3& previous,
-    const Vec3& current,
-    const Checkpoint& cp)
-{
-    Vec3 a = previous - cp.pos;
-    Vec3 b = current - cp.pos;
-
-    float prevSide =
-        a.x * cp.normal.x +
-        a.y * cp.normal.y +
-        a.z * cp.normal.z;
-
-    float currentSide =
-        b.x * cp.normal.x +
-        b.y * cp.normal.y +
-        b.z * cp.normal.z;
-
-    // Must cross the checkpoint plane
-    if (prevSide * currentSide > 0.0f)
+bool crossedCheckpoint(const Vec3& prevPos, const Vec3& currPos, const Checkpoint& cp) {
+    const Vec3 n = normalize(cp.normal);
+    if (lengthSq(n) < 1e-8f) {
         return false;
+    }
 
-    // Must be close enough to the ring center
-    float dx = current.x - cp.pos.x;
-    float dy = current.y - cp.pos.y;
-    float dz = current.z - cp.pos.z;
+    const float d0 = dot(prevPos - cp.pos, n);
+    const float d1 = dot(currPos - cp.pos, n);
+    if (d0 * d1 > 0.0f) {
+        return false;
+    }
 
-    float distanceSq =
-        dx * dx +
-        dy * dy +
-        dz * dz;
+    const float denom = std::fabs(d0) + std::fabs(d1);
+    const Vec3 hitPos = (denom > 1e-6f)
+        ? (prevPos + (currPos - prevPos) * (std::fabs(d0) / denom))
+        : currPos;
 
-    return distanceSq <= cp.radius * cp.radius;
+    const float passRadius = cp.radius + RING_PASS_TOLERANCE;
+    return distanceSq(hitPos, cp.pos) <= passRadius * passRadius;
 }
 
-void launch(GameContext& ctx)
-{
-    LevelData& level =
-        ctx.levels[ctx.currentLevelIndex];
+int computeStars(int attempts, float fuelRemaining, float maxFuel) {
+    const float fuelRatio = (maxFuel > 0.0f) ? (fuelRemaining / maxFuel) : 0.0f;
+    if (attempts <= 2 && fuelRatio >= 0.35f) {
+        return 3;
+    }
+    if (attempts <= 5 && fuelRatio >= 0.15f) {
+        return 2;
+    }
+    return 1;
+}
 
-    Vec3 dir =
-        aimDirection(
-            ctx.yawDeg,
-            ctx.pitchDeg
-        );
+int computeScore(int attempts, float fuelRemaining) {
+    const int raw = 1000 + static_cast<int>(std::lround(fuelRemaining * 10.0f)) - (attempts - 1) * 100;
+    return std::max(100, raw);
+}
 
-    float speed =
-        level.minSpeed +
-        (level.maxSpeed - level.minSpeed) *
-        ctx.power;
+void triggerCrash(GameContext& ctx, const char* reason) {
+    ctx.state = GameState::CRASHED;
+    ctx.crashReason = reason;
+    ctx.burstTimer = 0.0f;
+    ctx.burstCooldown = 0.0f;
+}
 
-    ctx.satVel = dir * speed;
+void launchSatellite(GameContext& ctx) {
+    LevelData& level = ctx.levels[static_cast<std::size_t>(ctx.currentLevelIndex)];
+    const float clampedPower = clamp(ctx.power, 0.0f, 1.0f);
+    const float launchCost = LAUNCH_BASE_FUEL + clampedPower * LAUNCH_POWER_FUEL_SCALE;
+
+    ctx.fuel = std::max(0.0f, ctx.fuel - launchCost);
+    ctx.satVel = launchVelocity(level, ctx.yawDeg, ctx.pitchDeg, clampedPower);
+    ctx.satPrevPos = ctx.satPos;
+    ctx.crashReason = "";
+    ctx.trailSampleTimer = 0.0f;
+    ctx.trailPoints.clear();
+    ctx.trailPoints.push_back({ctx.satPos, 0.0f});
     ctx.state = GameState::FLYING;
 }
-
 } // namespace
 
-
-void initGame(GameContext& ctx)
-{
+void initGame(GameContext& ctx) {
     ctx.levels = createLevels();
     loadLevel(ctx, 0);
 }
 
-
-void loadLevel(GameContext& ctx, int levelIndex)
-{
-    if (ctx.levels.empty())
+void loadLevel(GameContext& ctx, int levelIndex) {
+    if (ctx.levels.empty()) {
         return;
+    }
 
-    levelIndex = std::clamp(
+    ctx.currentLevelIndex = std::clamp(
         levelIndex,
         0,
         static_cast<int>(ctx.levels.size()) - 1
     );
-
-    ctx.currentLevelIndex = levelIndex;
     ctx.attempts = 1;
+    ctx.yawDeg = DEFAULT_YAW_DEG;
+    ctx.pitchDeg = DEFAULT_PITCH_DEG;
+    ctx.power = DEFAULT_POWER;
+    ctx.lastLevelScore = 0;
+    ctx.lastLevelStars = 0;
+    ctx.crashReason = "";
 
     resetAttempt(ctx);
 }
 
-
-void resetAttempt(GameContext& ctx)
-{
-    if (ctx.levels.empty())
+void resetAttempt(GameContext& ctx) {
+    if (ctx.levels.empty()) {
         return;
+    }
 
-    LevelData& level =
-        ctx.levels[ctx.currentLevelIndex];
-
+    LevelData& level = ctx.levels[static_cast<std::size_t>(ctx.currentLevelIndex)];
     ctx.state = GameState::AIMING;
-
-    ctx.satPos =
-        level.launchPos;
-
-    ctx.satPrevPos =
-        level.launchPos;
-
-    ctx.satVel =
-        {0, 0, 0};
-
-    ctx.fuel =
-        level.maxFuel;
-
-    ctx.nextCheckpoint =
-        0;
-
-    ctx.simTime =
-        0.0f;
-
-    ctx.burstTimer =
-        0.0f;
-
-    ctx.fixedAccumulator =
-        0.0f;
-
+    ctx.satPos = level.launchPos;
+    ctx.satPrevPos = level.launchPos;
+    ctx.satVel = {0.0f, 0.0f, 0.0f};
+    ctx.fuel = level.maxFuel;
+    ctx.nextCheckpoint = 0;
+    ctx.simTime = 0.0f;
+    ctx.burstTimer = 0.0f;
+    ctx.burstCooldown = 0.0f;
+    ctx.fixedAccumulator = 0.0f;
+    ctx.trailSampleTimer = 0.0f;
+    ctx.crashReason = "";
     ctx.trailPoints.clear();
-    ctx.previewPoints.clear();
 
-    for (Checkpoint& cp : level.checkpoints)
+    for (Checkpoint& cp : level.checkpoints) {
         cp.passed = false;
+    }
 
     updateAsteroids(level, 0.0f);
+    recomputePreview(ctx);
 }
 
-
-void updateGame(
-    GameContext& ctx,
-    float realDt)
-{
-    if (ctx.levels.empty() ||
-        ctx.state != GameState::FLYING)
+void updateGame(GameContext& ctx, float realDt) {
+    if (ctx.levels.empty() || ctx.state != GameState::FLYING) {
         return;
+    }
 
-    realDt =
-        std::min(realDt, 0.1f);
+    const float clampedDt = clamp(realDt, 0.0f, MAX_REAL_DT);
+    ctx.fixedAccumulator += clampedDt;
 
-    ctx.fixedAccumulator +=
-        realDt;
+    LevelData& level = ctx.levels[static_cast<std::size_t>(ctx.currentLevelIndex)];
 
     while (ctx.fixedAccumulator >= FIXED_DT) {
-
-        ctx.fixedAccumulator -=
-            FIXED_DT;
-
-        LevelData& level =
-            ctx.levels[ctx.currentLevelIndex];
-
-        ctx.satPrevPos =
-            ctx.satPos;
-
-        ctx.simTime +=
-            FIXED_DT;
+        ctx.fixedAccumulator -= FIXED_DT;
+        ctx.satPrevPos = ctx.satPos;
+        ctx.simTime += FIXED_DT;
 
         if (ctx.burstTimer > 0.0f) {
-
-            ctx.burstTimer =
-                std::max(
-                    0.0f,
-                    ctx.burstTimer - FIXED_DT
-                );
+            ctx.burstTimer = std::max(0.0f, ctx.burstTimer - FIXED_DT);
+        }
+        if (ctx.burstCooldown > 0.0f) {
+            ctx.burstCooldown = std::max(0.0f, ctx.burstCooldown - FIXED_DT);
         }
 
-        ctx.trailPoints.push_back({
-            ctx.satPos,
-            0.0f
-        });
-
-        for (auto& p : ctx.trailPoints)
-            p.age += FIXED_DT;
-
-        while (ctx.trailPoints.size() > 120)
-            ctx.trailPoints.erase(
-                ctx.trailPoints.begin()
-            );
-
-        updateAsteroids(
-            level,
-            ctx.simTime
-        );
-
-        Body moon;
-        Body* moonPtr = nullptr;
-
+        Body moonBody{};
+        const Body* moonPtr = nullptr;
         if (level.moon.enabled) {
-
-            moon =
-                computeMoonBody(
-                    level.moon,
-                    ctx.simTime
-                );
-
-            moonPtr =
-                &moon;
+            moonBody = computeMoonBody(level.moon, ctx.simTime);
+            moonPtr = &moonBody;
         }
 
-        stepSatellite(
-            ctx.satPos,
-            ctx.satVel,
-            level.planet,
-            moonPtr,
-            FIXED_DT
-        );
+        updateAsteroids(level, ctx.simTime);
+        stepSatellite(ctx.satPos, ctx.satVel, level.planet, moonPtr, FIXED_DT);
 
-        ctx.fuel -=
-            0.05f * FIXED_DT;
+        for (TrailPoint& point : ctx.trailPoints) {
+            point.age += FIXED_DT;
+        }
+        ctx.trailSampleTimer += FIXED_DT;
+        if (ctx.trailSampleTimer >= TRAIL_SAMPLE_INTERVAL) {
+            ctx.trailSampleTimer -= TRAIL_SAMPLE_INTERVAL;
+            ctx.trailPoints.push_back({ctx.satPos, 0.0f});
+            while (ctx.trailPoints.size() > MAX_TRAIL_POINTS) {
+                ctx.trailPoints.erase(ctx.trailPoints.begin());
+            }
+        }
 
-        if (ctx.fuel <= 0.0f) {
-
-            ctx.fuel = 0.0f;
-            ctx.state =
-                GameState::CRASHED;
-
+        if (spheresCollide(ctx.satPos, level.planet.pos, level.planet.radius + ctx.satRadius)) {
+            triggerCrash(ctx, "Crashed into planet");
             return;
         }
 
-        // Planet collision
-        if (collision(
-                ctx.satPos,
-                level.planet.pos,
-                level.planet.radius +
-                ctx.satRadius)) {
-
-            ctx.state =
-                GameState::CRASHED;
-
+        if (moonPtr != nullptr && spheresCollide(ctx.satPos, moonPtr->pos, moonPtr->radius + ctx.satRadius)) {
+            triggerCrash(ctx, "Crashed into moon");
             return;
         }
 
-        // Moon collision
-        if (level.moon.enabled &&
-            collision(
-                ctx.satPos,
-                moon.pos,
-                moon.radius +
-                ctx.satRadius)) {
-
-            ctx.state =
-                GameState::CRASHED;
-
-            return;
-        }
-
-        // Asteroid collision
-        for (const Asteroid& a :
-             level.asteroids) {
-
-            if (collision(
-                    ctx.satPos,
-                    a.currentPos,
-                    a.radius +
-                    ctx.satRadius)) {
-
-                ctx.state =
-                    GameState::CRASHED;
-
+        for (const Asteroid& a : level.asteroids) {
+            if (spheresCollide(ctx.satPos, a.currentPos, a.radius + ctx.satRadius)) {
+                triggerCrash(ctx, "Hit an asteroid");
                 return;
             }
         }
 
-        // Checkpoint
-        if (ctx.nextCheckpoint <
-            static_cast<int>(
-                level.checkpoints.size())) {
+        if (distanceSq(ctx.satPos, level.planet.pos) > MAX_ORBIT_RADIUS * MAX_ORBIT_RADIUS) {
+            triggerCrash(ctx, "Lost in deep space");
+            return;
+        }
 
-            Checkpoint& cp =
-                level.checkpoints[
-                    ctx.nextCheckpoint
-                ];
-
-            if (crossedCheckpoint(
-                    ctx.satPrevPos,
-                    ctx.satPos,
-                    cp)) {
-
+        if (ctx.nextCheckpoint < static_cast<int>(level.checkpoints.size())) {
+            Checkpoint& cp = level.checkpoints[static_cast<std::size_t>(ctx.nextCheckpoint)];
+            if (crossedCheckpoint(ctx.satPrevPos, ctx.satPos, cp)) {
                 cp.passed = true;
+                ++ctx.nextCheckpoint;
 
-                ctx.nextCheckpoint++;
+                if (ctx.nextCheckpoint >= static_cast<int>(level.checkpoints.size())) {
+                    ctx.lastLevelStars = computeStars(ctx.attempts, ctx.fuel, level.maxFuel);
+                    ctx.lastLevelScore = computeScore(ctx.attempts, ctx.fuel);
 
-                if (ctx.nextCheckpoint >=
-                    static_cast<int>(
-                        level.checkpoints.size())) {
-
-                    if (ctx.currentLevelIndex + 1 <
-                        static_cast<int>(
-                            ctx.levels.size())) {
-
-                        ctx.state =
-                            GameState::LEVEL_WON;
-
-                    } else {
-
-                        ctx.state =
-                            GameState::CAMPAIGN_WON;
+                    if (ctx.currentLevelIndex >= 0 &&
+                        ctx.currentLevelIndex < static_cast<int>(ctx.bestScores.size())) {
+                        const std::size_t scoreIdx = static_cast<std::size_t>(ctx.currentLevelIndex);
+                        ctx.bestScores[scoreIdx] = std::max(ctx.bestScores[scoreIdx], ctx.lastLevelScore);
                     }
 
+                    ctx.burstTimer = 0.0f;
+                    ctx.burstCooldown = 0.0f;
+
+                    if (ctx.currentLevelIndex + 1 < static_cast<int>(ctx.levels.size())) {
+                        ctx.state = GameState::LEVEL_WON;
+                    } else {
+                        ctx.state = GameState::CAMPAIGN_WON;
+                    }
                     return;
                 }
             }
@@ -347,141 +300,91 @@ void updateGame(
     }
 }
 
-
-void handleKeyDown(
-    GameContext& ctx,
-    unsigned char key)
-{
-    // Reset
-    if (key == 'r' ||
-        key == 'R') {
-
-        resetAttempt(ctx);
-    }
-
-    // Pause
-    else if (key == 'p' ||
-             key == 'P') {
-
-        if (ctx.state ==
-            GameState::FLYING) {
-
-            ctx.state =
-                GameState::PAUSED;
+void handleKeyDown(GameContext& ctx, unsigned char key) {
+    if (key == 'r' || key == 'R') {
+        if (ctx.state == GameState::FLYING ||
+            ctx.state == GameState::PAUSED ||
+            ctx.state == GameState::CRASHED) {
+            ++ctx.attempts;
+            resetAttempt(ctx);
+        } else if (ctx.state == GameState::LEVEL_WON) {
+            loadLevel(ctx, ctx.currentLevelIndex);
+        } else if (ctx.state == GameState::CAMPAIGN_WON) {
+            loadLevel(ctx, 0);
+        } else {
+            resetAttempt(ctx);
         }
-
-        else if (ctx.state ==
-                 GameState::PAUSED) {
-
-            ctx.state =
-                GameState::FLYING;
-        }
-    }
-
-    // Launch / Next Level
-    else if (key == ' ') {
-
-        if (ctx.state ==
-            GameState::AIMING) {
-
-            launch(ctx);
-        }
-
-        else if (ctx.state ==
-                 GameState::LEVEL_WON) {
-
-            loadLevel(
-                ctx,
-                ctx.currentLevelIndex + 1
-            );
-        }
-    }
-
-    // Pitch Up
-    else if ((key == 'w' ||
-              key == 'W') &&
-             ctx.state ==
-             GameState::AIMING) {
-
-        ctx.pitchDeg =
-            std::min(
-                ctx.pitchDeg + 5.0f,
-                75.0f
-            );
-    }
-
-    // Pitch Down
-    else if ((key == 's' ||
-              key == 'S') &&
-             ctx.state ==
-             GameState::AIMING) {
-
-        ctx.pitchDeg =
-            std::max(
-                ctx.pitchDeg - 5.0f,
-                -75.0f
-            );
-    }
-
-    // Burst
-    else if (key == 't' ||
-             key == 'T') {
-
-        if (ctx.state ==
-                GameState::FLYING &&
-            ctx.fuel >= 8.0f) {
-
-            ctx.satVel =
-                ctx.satVel * 1.5f;
-
-            ctx.fuel -=
-                8.0f;
-
-            ctx.burstTimer =
-                0.2f;
-        }
-    }
-}
-
-
-void handleSpecialKey(
-    GameContext& ctx,
-    int key)
-{
-    if (ctx.state !=
-        GameState::AIMING)
         return;
-
-    // Yaw Left
-    if (key == GLUT_KEY_LEFT) {
-
-        ctx.yawDeg -= 5.0f;
     }
 
-    // Yaw Right
-    else if (key == GLUT_KEY_RIGHT) {
-
-        ctx.yawDeg += 5.0f;
+    if (key == 'p' || key == 'P') {
+        if (ctx.state == GameState::FLYING) {
+            ctx.state = GameState::PAUSED;
+            ctx.fixedAccumulator = 0.0f;
+        } else if (ctx.state == GameState::PAUSED) {
+            ctx.state = GameState::FLYING;
+            ctx.fixedAccumulator = 0.0f;
+        }
+        return;
     }
 
-    // Increase Power
-    else if (key == GLUT_KEY_UP) {
-
-        ctx.power =
-            std::min(
-                ctx.power + 0.05f,
-                1.0f
-            );
+    if (key == ' ') {
+        if (ctx.state == GameState::MENU) {
+            ctx.state = GameState::AIMING;
+        } else if (ctx.state == GameState::AIMING) {
+            launchSatellite(ctx);
+        } else if (ctx.state == GameState::CRASHED) {
+            ++ctx.attempts;
+            resetAttempt(ctx);
+        } else if (ctx.state == GameState::LEVEL_WON) {
+            loadLevel(ctx, ctx.currentLevelIndex + 1);
+        } else if (ctx.state == GameState::CAMPAIGN_WON) {
+            loadLevel(ctx, 0);
+        }
+        return;
     }
 
-    // Decrease Power
-    else if (key == GLUT_KEY_DOWN) {
+    if (ctx.state == GameState::AIMING) {
+        if (key == 'w' || key == 'W') {
+            ctx.pitchDeg = clamp(ctx.pitchDeg + PITCH_STEP_DEG, MIN_PITCH_DEG, MAX_PITCH_DEG);
+            recomputePreview(ctx);
+        } else if (key == 's' || key == 'S') {
+            ctx.pitchDeg = clamp(ctx.pitchDeg - PITCH_STEP_DEG, MIN_PITCH_DEG, MAX_PITCH_DEG);
+            recomputePreview(ctx);
+        }
+        return;
+    }
 
-        ctx.power =
-            std::max(
-                ctx.power - 0.05f,
-                0.05f
-            );
+    if ((key == 't' || key == 'T') && ctx.state == GameState::FLYING) {
+        if (ctx.fuel >= BURST_COST && ctx.burstCooldown <= 0.0f) {
+            Vec3 dir = normalize(ctx.satVel);
+            if (lengthSq(dir) < 1e-8f) {
+                dir = aimDirection(ctx.yawDeg, ctx.pitchDeg);
+            }
+            ctx.satVel += dir * BURST_DELTA_V;
+            ctx.fuel = std::max(0.0f, ctx.fuel - BURST_COST);
+            ctx.burstTimer = BURST_FLARE_SEC;
+            ctx.burstCooldown = BURST_COOLDOWN_SEC;
+        }
     }
 }
-```
+
+void handleSpecialKey(GameContext& ctx, int key) {
+    if (ctx.state != GameState::AIMING) {
+        return;
+    }
+
+    if (key == GLUT_KEY_LEFT) {
+        ctx.yawDeg = wrapAngleDeg(ctx.yawDeg - YAW_STEP_DEG);
+        recomputePreview(ctx);
+    } else if (key == GLUT_KEY_RIGHT) {
+        ctx.yawDeg = wrapAngleDeg(ctx.yawDeg + YAW_STEP_DEG);
+        recomputePreview(ctx);
+    } else if (key == GLUT_KEY_UP) {
+        ctx.power = clamp(ctx.power + POWER_STEP, 0.0f, 1.0f);
+        recomputePreview(ctx);
+    } else if (key == GLUT_KEY_DOWN) {
+        ctx.power = clamp(ctx.power - POWER_STEP, 0.0f, 1.0f);
+        recomputePreview(ctx);
+    }
+}
