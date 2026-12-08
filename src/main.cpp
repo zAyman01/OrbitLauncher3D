@@ -35,16 +35,65 @@ void timerCallback(int value) {
     glutTimerFunc(16, timerCallback, 0);
 }
 
+
 void keyboardCallback(unsigned char key, int x, int y) {
     (void)x;
     (void)y;
-    if (key == 27) { // ESC
+
+    if (key == 27) {
         glutLeaveMainLoop();
         return;
     }
-    // TODO (Member 3): Wire camera keys (C, J/L/I/K) to g_camera.
-    handleKeyDown(g_game, key);
+
+    // Camera mode: switch between 3 modes
+    if (key == 'c' || key == 'C') {
+        if (g_camera.mode == CameraMode::OVERVIEW) {
+            g_camera.mode = CameraMode::TOP_DOWN;
+            g_camera.pitchDeg = 85.0f;
+            g_camera.distance = 30.0f;
+        }
+        else if (g_camera.mode == CameraMode::TOP_DOWN) {
+            g_camera.mode = CameraMode::FOLLOW;
+            g_camera.distance = 12.0f;
+        }
+        else {
+            g_camera.mode = CameraMode::OVERVIEW;
+            g_camera.yawDeg = 25.0f;
+            g_camera.pitchDeg = 28.0f;
+            g_camera.distance = 26.0f;
+        }
+        glutPostRedisplay();
+        return;
+    }
+
+    // Camera rotation
+    if (key == 'j' || key == 'J') {
+        g_camera.yawDeg -= 5.0f;
+    }
+    else if (key == 'l' || key == 'L') {
+        g_camera.yawDeg += 5.0f;
+    }
+    else if (key == 'i' || key == 'I') {
+        g_camera.pitchDeg += 3.0f;
+    }
+    else if (key == 'k' || key == 'K') {
+        g_camera.pitchDeg -= 3.0f;
+    }
+    else {
+        handleKeyDown(g_game, key);
+        return;
+    }
+
+    // Keep camera pitch within safe limits
+    if (g_camera.pitchDeg > 85.0f)
+        g_camera.pitchDeg = 85.0f;
+
+    if (g_camera.pitchDeg < -85.0f)
+        g_camera.pitchDeg = -85.0f;
+
+    glutPostRedisplay();
 }
+
 
 void specialCallback(int key, int x, int y) {
     (void)x;
