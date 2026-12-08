@@ -24,6 +24,7 @@ void drawMoonOrbit(const Body& planet, const MoonConfig& moon)
 
     glRotatef(moon.inclinationDeg, 1.0f, 0.0f, 0.0f);
 
+    GLboolean lightingWasEnabled = glIsEnabled(GL_LIGHTING);
     glDisable(GL_LIGHTING);
     glColor3f(0.45f, 0.55f, 0.75f);
 
@@ -41,8 +42,12 @@ void drawMoonOrbit(const Body& planet, const MoonConfig& moon)
 
     glEnd();
 
+    if (lightingWasEnabled){
     glEnable(GL_LIGHTING);
-
+    }
+   else{
+    glDisable(GL_LIGHTING);
+   }
     glPopMatrix();
 }
 
@@ -60,7 +65,7 @@ void drawMoon(const Body& planet, const MoonConfig& moon, float simTime)
 
     Vec3 moonPos{
         planet.pos.x + localX,
-        planet.pos.y + localZ * std::sin(inclination),
+        planet.pos.y - localZ * std::sin(inclination),
         planet.pos.z + localZ * std::cos(inclination)
     };
 
@@ -82,6 +87,13 @@ void initOpenGL() {
     glEnable(GL_NORMALIZE);
 
     glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
+
+    const GLfloat materialSpecular[] = {
+    0.9f, 0.9f, 0.9f, 1.0f
+    };
+
+    glMaterialfv(GL_FRONT_AND_BACK, GL_SPECULAR, materialSpecular);
+    glMaterialf(GL_FRONT_AND_BACK, GL_SHININESS, 64.0f);
 
     const GLfloat ambientLight[]  = {0.18f, 0.18f, 0.22f, 1.0f};
     const GLfloat diffuseLight[]  = {1.00f, 0.96f, 0.88f, 1.0f};
@@ -108,47 +120,102 @@ void reshapeViewport(int width, int height) {
     glLoadIdentity();
 }
 
+
 void renderScene(const GameContext& ctx, const CameraState& cam) {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
-    // Spherical camera orbit (TODO Member 3: add Top-Down, Follow, and mouse/J-L-I-K orbit)
-    const float yawRad = cam.yawDeg * DEG_TO_RAD;
-    const float pitchRad = cam.pitchDeg * DEG_TO_RAD;
-    const float eyeX = cam.distance * std::cos(pitchRad) * std::sin(yawRad);
-    const float eyeY = cam.distance * std::sin(pitchRad);
-    const float eyeZ = cam.distance * std::cos(pitchRad) * std::cos(yawRad);
+    // Get current level safely
+    const LevelData* level = nullptr;
 
-    gluLookAt(eyeX, eyeY, eyeZ, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0);
+    if (!ctx.levels.empty() &&
+        ctx.currentLevelIndex >= 0 &&
+        ctx.currentLevelIndex < static_cast<int>(ctx.levels.size())) {
+        level = &ctx.levels[ctx.currentLevelIndex];
+    }
 
-    const GLfloat sunPos[] = {25.0f, 20.0f, 30.0f, 1.0f};
+    // Camera target
+    Vec3 target{0.0f, 0.0f, 0.0f};
+
+    if (level != nullptr) {
+        target = level->planet.pos;
+    }
+
+    // Camera settings
+    float yaw = cam.yawDeg;
+    float pitch = cam.pitchDeg;
+    float distance = cam.distance;
+
+    // Select camera mode
+    switch (cam.mode) {
+    case CameraMode::OVERVIEW:
+        // Look at the planet from a distance
+        break;
+
+    case CameraMode::TOP_DOWN:
+        // Look down at the scene
+        pitch = 85.0f;
+        distance = 30.0f;
+        break;
+
+    case CameraMode::FOLLOW:
+        // Follow the satellite
+        target = ctx.satPos;
+        distance = 12.0f;
+        break;
+    }
+
+    // Convert camera angles to radians
+    const float yawRad = yaw * DEG_TO_RAD;
+    const float pitchRad = pitch * DEG_TO_RAD;
+
+    // Calculate camera position relative to target
+    const float eyeX =
+        target.x + distance * std::cos(pitchRad) * std::sin(yawRad);
+
+    const float eyeY =
+        target.y + distance * std::sin(pitchRad);
+
+    const float eyeZ =
+        target.z + distance * std::cos(pitchRad) * std::cos(yawRad);
+
+    gluLookAt(
+        eyeX, eyeY, eyeZ,
+        target.x, target.y, target.z,
+        0.0f, 1.0f, 0.0f
+    );
+
+    // Sun light position
+    const GLfloat sunPos[] = {
+        25.0f, 20.0f, 30.0f, 1.0f
+    };
+
     glLightfv(GL_LIGHT0, GL_POSITION, sunPos);
 
+    // Draw 3D starfield
     drawStarfield();
 
-    // Lit golden 3D test planet (Phase 1 sanity check)
     // Draw planet and moon
-if (!ctx.levels.empty() &&
-    ctx.currentLevelIndex >= 0 &&
-    ctx.currentLevelIndex < static_cast<int>(ctx.levels.size()))
-{
-    const LevelData& level = ctx.levels[ctx.currentLevelIndex];
-    const Body& planet = level.planet;
+    if (level != nullptr) {
+        const Body& planet = level->planet;
 
-    // Draw planet
-    glPushMatrix();
-    glTranslatef(planet.pos.x, planet.pos.y, planet.pos.z);
-    glColor3f(0.95f, 0.72f, 0.18f);
-    glutSolidSphere(planet.radius, 48, 36);
-    glPopMatrix();
+        glPushMatrix();
+        glTranslatef(
+            planet.pos.x,
+            planet.pos.y,
+            planet.pos.z
+        );
 
-    // Draw moon orbit and moon
-    drawMoonOrbit(planet, level.moon);
-    drawMoon(planet, level.moon, ctx.simTime);
-}
-    // TODO (Member 3): Render orbiting moon and orbital guide ring when moon.enabled is true.
+        glColor3f(0.95f, 0.72f, 0.18f);
+        glutSolidSphere(planet.radius, 48, 36);
+        glPopMatrix();
 
+        drawMoonOrbit(planet, level->moon);
+        drawMoon(planet, level->moon, ctx.simTime);
+    }
+
+    // Draw game objects
     drawCheckpoints(ctx);
     drawAsteroids(ctx);
     drawTrajectoryPreview(ctx);
