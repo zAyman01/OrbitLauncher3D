@@ -154,10 +154,8 @@ void renderScene(const GameContext& ctx, const CameraState& cam) {
         break;
 
     case CameraMode::TOP_DOWN:
-        // Look down at the scene
-        pitch = 85.0f;
-        distance = 30.0f;
-        break;
+       distance = 30.0f;
+       break;
 
     case CameraMode::FOLLOW:
         // Follow the satellite
