@@ -60,6 +60,7 @@ void keyboardCallback(unsigned char key, int x, int y) {
         else if (g_camera.mode == CameraMode::TOP_DOWN) {
             g_camera.mode = CameraMode::FOLLOW;
             g_camera.distance = 12.0f;
+            g_camera.pitchDeg = 25.0f;
         }
         else {
             g_camera.mode = CameraMode::OVERVIEW;
