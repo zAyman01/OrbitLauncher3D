@@ -12,6 +12,11 @@ int g_windowWidth = 1280;
 int g_windowHeight = 720;
 int g_lastTimeMs = 0;
 
+// Mouse camera control
+bool g_mouseDragging = false;
+int g_lastMouseX = 0;
+int g_lastMouseY = 0;
+
 void displayCallback() {
     renderScene(g_game, g_camera);
     renderHUD(g_game, g_windowWidth, g_windowHeight);
@@ -95,6 +100,44 @@ void keyboardCallback(unsigned char key, int x, int y) {
 }
 
 
+void mouseCallback(int button, int state, int x, int y) {
+    if (button == GLUT_LEFT_BUTTON) {
+        if (state == GLUT_DOWN) {
+            g_mouseDragging = true;
+            g_lastMouseX = x;
+            g_lastMouseY = y;
+        }
+        else if (state == GLUT_UP) {
+            g_mouseDragging = false;
+        }
+    }
+}
+
+void mouseMotionCallback(int x, int y) {
+    if (!g_mouseDragging)
+        return;
+
+    int deltaX = x - g_lastMouseX;
+    int deltaY = y - g_lastMouseY;
+
+    g_camera.yawDeg += deltaX * 0.5f;
+    g_camera.pitchDeg -= deltaY * 0.5f;
+
+    // Limit camera pitch
+    if (g_camera.pitchDeg > 85.0f)
+        g_camera.pitchDeg = 85.0f;
+
+    if (g_camera.pitchDeg < -85.0f)
+        g_camera.pitchDeg = -85.0f;
+
+    g_lastMouseX = x;
+    g_lastMouseY = y;
+
+    glutPostRedisplay();
+}
+
+
+
 void specialCallback(int key, int x, int y) {
     (void)x;
     (void)y;
@@ -115,6 +158,11 @@ int main(int argc, char** argv) {
     glutReshapeFunc(reshapeCallback);
     glutKeyboardFunc(keyboardCallback);
     glutSpecialFunc(specialCallback);
+
+    // Mouse camera controls
+    glutMouseFunc(mouseCallback);
+    glutMotionFunc(mouseMotionCallback);
+    
     glutTimerFunc(16, timerCallback, 0);
 
     glutMainLoop();
