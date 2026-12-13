@@ -42,8 +42,23 @@ void keyboardCallback(unsigned char key, int x, int y) {
         glutLeaveMainLoop();
         return;
     }
-    // TODO (Member 3): Wire camera keys (C, J/L/I/K) to g_camera.
+    if (handleCameraKey(g_camera, key)) {
+        glutPostRedisplay();
+        return;
+    }
     handleKeyDown(g_game, key);
+}
+
+void mouseCallback(int button, int state, int x, int y) {
+    handleCameraMouse(g_camera, button, state, x, y);
+}
+
+void mouseMotionCallback(int x, int y) {
+    if (!g_camera.isDragging) {
+        return;
+    }
+    handleCameraMotion(g_camera, x, y);
+    glutPostRedisplay();
 }
 
 void specialCallback(int key, int x, int y) {
@@ -66,6 +81,8 @@ int main(int argc, char** argv) {
     glutReshapeFunc(reshapeCallback);
     glutKeyboardFunc(keyboardCallback);
     glutSpecialFunc(specialCallback);
+    glutMouseFunc(mouseCallback);
+    glutMotionFunc(mouseMotionCallback);
     glutTimerFunc(16, timerCallback, 0);
 
     glutMainLoop();

@@ -16,8 +16,14 @@ struct CameraState {
     float yawDeg = 25.0f;
     float pitchDeg = 28.0f;
     float distance = 26.0f;
+    bool isDragging = false;
+    int lastMouseX = 0;
+    int lastMouseY = 0;
 };
 
 void initOpenGL();
 void reshapeViewport(int width, int height);
 void renderScene(const GameContext& ctx, const CameraState& cam);
+bool handleCameraKey(CameraState& cam, unsigned char key);
+void handleCameraMouse(CameraState& cam, int button, int state, int x, int y);
+void handleCameraMotion(CameraState& cam, int x, int y);
