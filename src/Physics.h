@@ -22,6 +22,9 @@ Vec3 computeGravityAccel(const Vec3& satPos, const Body& planet, const Body* moo
 
 void stepSatellite(Vec3& pos, Vec3& vel, const Body& planet, const Body* moonOpt, float dt);
 
+// Simulates `steps` fixed sub-steps (`FIXED_DT`) from `(startPos, startVel, simTime)`
+// using `stepSatellite()` and predicted moon gravity, sampling every 5th step and
+// stopping early on planet/moon impact or deep-space escape.
 std::vector<Vec3> predictTrajectory(const LevelData& level,
                                     const Vec3& startPos,
                                     const Vec3& startVel,
