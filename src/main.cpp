@@ -75,7 +75,8 @@ int main(int argc, char** argv) {
     glutCreateWindow("Orbit Launcher 3D");
 
     initOpenGL();
-    initGame(g_game);
+        initGame(g_game);
+    loadBestScores(g_game);
 
     glutDisplayFunc(displayCallback);
     glutReshapeFunc(reshapeCallback);

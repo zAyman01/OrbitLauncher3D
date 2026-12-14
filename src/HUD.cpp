@@ -1,8 +1,13 @@
 #include "HUD.h"
 #include <GL/freeglut.h>
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <fstream>
 #include <string>
+#include <vector>
 
 // Owner: Member 5 (2D HUD, Scoring, Persistence & QA)
 
@@ -11,6 +16,8 @@ constexpr float MARGIN = 20.0f;
 constexpr float LINE_HEIGHT = 26.0f;
 constexpr float FUEL_BAR_WIDTH = 200.0f;
 constexpr float FUEL_BAR_HEIGHT = 16.0f;
+constexpr float PI_F = 3.14159265f;
+constexpr const char* BEST_SCORE_FILE = "best_score.txt";
 
 void drawBitmapText(float x, float y, const std::string& text, void* font) {
     glRasterPos2f(x, y);
@@ -42,39 +49,185 @@ void drawRectOutline(float x, float y, float w, float h) {
     glEnd();
 }
 
-void drawStatusBanner(const std::string& title, const std::string& hint,
+// Five-point star: filled (earned) or outline only (not earned).
+void drawStar(float cx, float cy, float outerR, bool filled) {
+    const float innerR = outerR * 0.42f;
+    const int count = filled ? 11 : 10;
+    glBegin(filled ? GL_TRIANGLE_FAN : GL_LINE_LOOP);
+    if (filled) {
+        glVertex2f(cx, cy);
+    }
+    for (int i = 0; i < count; ++i) {
+        const float angle = PI_F * 0.5f + static_cast<float>(i) * PI_F / 5.0f;
+        const float r = (i % 2 == 0) ? outerR : innerR;
+        glVertex2f(cx + r * std::cos(angle), cy + r * std::sin(angle));
+    }
+    glEnd();
+}
+
+std::string fmt1(float v) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.1f", static_cast<double>(v));
+    return std::string(buf);
+}
+
+std::string fmt0(float v) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%.0f", static_cast<double>(v));
+    return std::string(buf);
+}
+
+int bestForCurrentLevel(const GameContext& ctx) {
+    const std::size_t idx = static_cast<std::size_t>(ctx.currentLevelIndex);
+    if (ctx.currentLevelIndex >= 0 && idx < ctx.bestScores.size()) {
+        return ctx.bestScores[idx];
+    }
+    return 0;
+}
+
+int totalBestScore(const GameContext& ctx) {
+    int total = 0;
+    for (int s : ctx.bestScores) {
+        total += s;
+    }
+    return total;
+}
+
+// Semi-transparent centered panel: title, optional stars (stars < 0 hides them),
+// text lines and a hint line.
+void drawOverlayPanel(const std::string& title, int stars,
+                      const std::vector<std::string>& lines, const std::string& hint,
                       float r, float g, float b,
                       int windowWidth, int windowHeight) {
     void* titleFont = GLUT_BITMAP_TIMES_ROMAN_24;
-    void* hintFont = GLUT_BITMAP_HELVETICA_18;
+    void* textFont = GLUT_BITMAP_HELVETICA_18;
 
     const float winW = static_cast<float>(windowWidth);
     const float winH = static_cast<float>(windowHeight);
-    const float titleW = textWidth(title, titleFont);
-    const float hintW = textWidth(hint, hintFont);
-    const float boxW = std::max(titleW, hintW) + 60.0f;
-    const float boxH = 76.0f;
-    const float boxX = (winW - boxW) * 0.5f;
+
+    float contentW = std::max(textWidth(title, titleFont), textWidth(hint, textFont));
+    for (const std::string& line : lines) {
+        contentW = std::max(contentW, textWidth(line, textFont));
+    }
+    if (stars >= 0) {
+        contentW = std::max(contentW, 132.0f);
+    }
+
+    const float starsH = (stars >= 0) ? 46.0f : 0.0f;
+    const float boxW = contentW + 70.0f;
+    const float boxH = 16.0f + 24.0f + 8.0f + starsH +
+                       24.0f * static_cast<float>(lines.size()) + 18.0f + 14.0f;
+    const float boxX = std::max(4.0f, (winW - boxW) * 0.5f);
     const float boxY = std::max(4.0f, (winH - boxH) * 0.5f);
 
-    glColor3f(0.04f, 0.05f, 0.10f);
+    // Translucent background.
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(0.04f, 0.05f, 0.10f, 0.78f);
     drawRect(boxX, boxY, boxW, boxH);
+    glDisable(GL_BLEND);
 
     glColor3f(r, g, b);
     drawRectOutline(boxX, boxY, boxW, boxH);
-    const float titleX = std::max(4.0f, (winW - titleW) * 0.5f);
-    drawBitmapText(titleX, boxY + 44.0f, title, titleFont);
+
+    float y = boxY + boxH - 16.0f;
+
+    y -= 24.0f;
+    glColor3f(r, g, b);
+    drawBitmapText(std::max(4.0f, (winW - textWidth(title, titleFont)) * 0.5f), y, title, titleFont);
+    y -= 8.0f;
+
+    if (stars >= 0) {
+        const float starR = 16.0f;
+        const float spacing = 44.0f;
+        const float firstX = winW * 0.5f - spacing;
+        const float cy = y - 18.0f;
+        for (int i = 0; i < 3; ++i) {
+            const float cx = firstX + static_cast<float>(i) * spacing;
+            if (i < stars) {
+                glColor3f(1.0f, 0.82f, 0.20f);
+                drawStar(cx, cy, starR, true);
+            } else {
+                glColor3f(0.50f, 0.55f, 0.65f);
+                drawStar(cx, cy, starR, false);
+            }
+        }
+        y -= starsH;
+    }
 
     glColor3f(0.90f, 0.95f, 1.0f);
-    const float hintX = std::max(4.0f, (winW - hintW) * 0.5f);
-    drawBitmapText(hintX, boxY + 14.0f, hint, hintFont);
+    for (const std::string& line : lines) {
+        y -= 18.0f;
+        drawBitmapText(std::max(4.0f, (winW - textWidth(line, textFont)) * 0.5f), y, line, textFont);
+        y -= 6.0f;
+    }
+
+    y -= 18.0f;
+    glColor3f(0.70f, 0.78f, 0.90f);
+    drawBitmapText(std::max(4.0f, (winW - textWidth(hint, textFont)) * 0.5f), y, hint, textFont);
+}
+
+// Saves automatically when a best score changes (the first call only records a baseline).
+void saveIfBestScoresChanged(const GameContext& ctx) {
+    static bool haveBaseline = false;
+    static std::array<int, 5> baseline{};
+    if (!haveBaseline) {
+        baseline = ctx.bestScores;
+        haveBaseline = true;
+        return;
+    }
+    if (baseline != ctx.bestScores) {
+        saveBestScores(ctx);
+        baseline = ctx.bestScores;
+    }
 }
 } // namespace
+
+void loadBestScores(GameContext& ctx) {
+    std::ifstream in(BEST_SCORE_FILE);
+    if (!in) {
+        return; // No file yet: keep the defaults.
+    }
+    std::array<int, 5> loaded = ctx.bestScores;
+    for (std::size_t i = 0; i < loaded.size(); ++i) {
+        int value = 0;
+        if (!(in >> value)) {
+            break; // Short or damaged file: keep what we have for the rest.
+        }
+        loaded[i] = std::max(0, value);
+    }
+    ctx.bestScores = loaded;
+}
+
+void saveBestScores(const GameContext& ctx) {
+    std::array<int, 5> merged = ctx.bestScores;
+    {
+        std::ifstream in(BEST_SCORE_FILE);
+        if (in) {
+            for (std::size_t i = 0; i < merged.size(); ++i) {
+                int value = 0;
+                if (!(in >> value)) {
+                    break;
+                }
+                merged[i] = std::max(merged[i], value);
+            }
+        }
+    }
+    std::ofstream out(BEST_SCORE_FILE, std::ios::trunc);
+    if (!out) {
+        return;
+    }
+    for (std::size_t i = 0; i < merged.size(); ++i) {
+        out << merged[i] << (i + 1 < merged.size() ? ' ' : '\n');
+    }
+}
 
 void renderHUD(const GameContext& ctx, int windowWidth, int windowHeight) {
     if (windowWidth <= 0 || windowHeight <= 0) {
         return;
     }
+
+    saveIfBestScoresChanged(ctx);
 
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
@@ -85,7 +238,7 @@ void renderHUD(const GameContext& ctx, int windowWidth, int windowHeight) {
     glPushMatrix();
     glLoadIdentity();
 
-    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_LINE_BIT);
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_LINE_BIT | GL_COLOR_BUFFER_BIT);
     glDisable(GL_LIGHTING);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
@@ -156,36 +309,80 @@ void renderHUD(const GameContext& ctx, int windowWidth, int windowHeight) {
         drawBitmapText(barX + barW + 10.0f, fuelY,
                        std::to_string(fuelPercent) + "%",
                        GLUT_BITMAP_HELVETICA_18);
+
+        // Live telemetry (top-right): speed, altitude, best score, aiming readout.
+        const float speed = std::sqrt(ctx.satVel.x * ctx.satVel.x +
+                                      ctx.satVel.y * ctx.satVel.y +
+                                      ctx.satVel.z * ctx.satVel.z);
+        const float dx = ctx.satPos.x - lvl.planet.pos.x;
+        const float dy = ctx.satPos.y - lvl.planet.pos.y;
+        const float dz = ctx.satPos.z - lvl.planet.pos.z;
+        const float altitude =
+            std::max(0.0f, std::sqrt(dx * dx + dy * dy + dz * dz) - lvl.planet.radius);
+
+        std::vector<std::string> telemetry;
+        telemetry.push_back("Speed: " + fmt1(speed) + " u/s");
+        telemetry.push_back("Altitude: " + fmt1(altitude) + " u");
+        telemetry.push_back("Best Score: " + std::to_string(bestForCurrentLevel(ctx)));
+        if (ctx.state == GameState::AIMING) {
+            telemetry.push_back("Yaw: " + fmt0(ctx.yawDeg) + " deg");
+            telemetry.push_back("Pitch: " + fmt0(ctx.pitchDeg) + " deg");
+            telemetry.push_back("Power: " + fmt0(std::clamp(ctx.power, 0.0f, 1.0f) * 100.0f) + "%");
+        }
+
+        glColor3f(0.90f, 0.95f, 1.0f);
+        for (std::size_t i = 0; i < telemetry.size(); ++i) {
+            const float w = textWidth(telemetry[i], GLUT_BITMAP_HELVETICA_18);
+            const float x = std::max(MARGIN, static_cast<float>(windowWidth) - MARGIN - w);
+            drawBitmapText(x, top - static_cast<float>(i) * LINE_HEIGHT,
+                           telemetry[i], GLUT_BITMAP_HELVETICA_18);
+        }
     }
 
-    // Status banner
+    // Status overlays
+    const int stars = std::clamp(ctx.lastLevelStars, 0, 3);
     if (ctx.state == GameState::CRASHED) {
-        const std::string reason = (ctx.crashReason != nullptr && ctx.crashReason[0] != '\0')
-            ? (std::string(ctx.crashReason) + "  |  ")
-            : std::string();
-        drawStatusBanner("CRASHED!", reason + "Press R or Space to retry",
+        std::vector<std::string> lines;
+        if (ctx.crashReason != nullptr && ctx.crashReason[0] != '\0') {
+            lines.push_back(ctx.crashReason);
+        }
+        drawOverlayPanel("CRASHED!", -1, lines, "Press R or Space to retry",
                          0.95f, 0.25f, 0.25f, windowWidth, windowHeight);
     } else if (ctx.state == GameState::LEVEL_WON) {
-        drawStatusBanner("LEVEL COMPLETE!", "Press Space for next level  |  R to replay",
+        std::vector<std::string> lines;
+        lines.push_back("Level Score: " + std::to_string(ctx.lastLevelScore));
+        lines.push_back("Best Score: " + std::to_string(bestForCurrentLevel(ctx)));
+        lines.push_back("Total Score: " + std::to_string(totalBestScore(ctx)));
+        drawOverlayPanel("LEVEL COMPLETE!", stars, lines,
+                         "Press Space for next level  |  R to replay",
                          0.30f, 0.90f, 0.45f, windowWidth, windowHeight);
     } else if (ctx.state == GameState::CAMPAIGN_WON) {
-        drawStatusBanner("CAMPAIGN COMPLETE!", "Press Space or R to play again",
+        std::vector<std::string> lines;
+        lines.push_back("Final Level Score: " + std::to_string(ctx.lastLevelScore));
+        lines.push_back("Total Score: " + std::to_string(totalBestScore(ctx)));
+        drawOverlayPanel("CAMPAIGN COMPLETE!", stars, lines,
+                         "Press Space or R to play again",
                          0.30f, 0.90f, 0.45f, windowWidth, windowHeight);
     } else if (ctx.state == GameState::PAUSED) {
-        drawStatusBanner("PAUSED", "Press P to resume  |  R to retry",
+        drawOverlayPanel("PAUSED", -1, std::vector<std::string>(),
+                         "Press P to resume  |  R to retry",
                          0.95f, 0.80f, 0.20f, windowWidth, windowHeight);
     } else if (ctx.state == GameState::MENU) {
-        drawStatusBanner("ORBIT LAUNCHER 3D", "Press Space to start",
+        drawOverlayPanel("ORBIT LAUNCHER 3D", -1, std::vector<std::string>(),
+                         "Press Space to start",
                          0.45f, 0.80f, 1.0f, windowWidth, windowHeight);
     }
 
-    // Controls guide (bottom-left, two short lines)
+    // Controls guide (bottom-left, three short lines)
     glColor3f(0.70f, 0.78f, 0.90f);
-    drawBitmapText(MARGIN, MARGIN + 18.0f,
+    drawBitmapText(MARGIN, MARGIN + 36.0f,
                    "Arrows: aim / power   W/S: pitch",
                    GLUT_BITMAP_HELVETICA_12);
-    drawBitmapText(MARGIN, MARGIN,
+    drawBitmapText(MARGIN, MARGIN + 18.0f,
                    "Space: launch   T: burst   P: pause   R: reset",
+                   GLUT_BITMAP_HELVETICA_12);
+    drawBitmapText(MARGIN, MARGIN,
+                   "C: camera   J/L/I/K or mouse drag: orbit",
                    GLUT_BITMAP_HELVETICA_12);
 
     glPopAttrib();
