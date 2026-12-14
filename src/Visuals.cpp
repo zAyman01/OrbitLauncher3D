@@ -16,6 +16,8 @@ constexpr float RAD_TO_DEG = 180.0f / PI_F;
 constexpr float TRAIL_MAX_AGE = 8.0f;
 constexpr float TRAIL_POINT_SIZE = 5.0f;
 constexpr float PREVIEW_POINT_SIZE = 3.5f;
+constexpr float PREVIEW_END_GLOW_SIZE = 16.0f;
+constexpr float PREVIEW_END_CORE_SIZE = 6.5f;
 
 constexpr int STAR_COUNT = 420;
 constexpr float STAR_SPHERE_RADIUS = 120.0f;
@@ -26,6 +28,9 @@ constexpr int RING_SIDES = 36;
 
 constexpr float ARROW_MIN_LENGTH = 1.2f;
 constexpr float ARROW_MAX_LENGTH = 5.5f;
+
+constexpr float ASTEROID_TUMBLE_BASE = 55.0f;
+constexpr float ASTEROID_TUMBLE_STEP = 9.0f;
 
 struct Star {
     Vec3 pos;
@@ -80,14 +85,12 @@ void rotateZTo(const Vec3& dir) {
     const Vec3 axis = cross(zAxis, unit);
 
     if (lengthSq(axis) < 1e-8f) {
-        // normal is -Z, so just flip it 180 degrees
         if (cosine < 0.0f) {
             glRotatef(180.0f, 1.0f, 0.0f, 0.0f);
         }
         return;
     }
 
-    // cross gives the rotation axis, acos(dot) gives the angle
     const float angleDeg = std::acos(cosine) * RAD_TO_DEG;
     glRotatef(angleDeg, axis.x, axis.y, axis.z);
 }
@@ -110,7 +113,7 @@ void beginGlowPoints(float pointSize) {
     glEnable(GL_POINT_SMOOTH);
     glHint(GL_POINT_SMOOTH_HINT, GL_NICEST);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDepthMask(GL_FALSE); // so the dots do not hide each other
+    glDepthMask(GL_FALSE);
     glPointSize(pointSize);
 }
 
@@ -204,7 +207,6 @@ void drawCheckpoints(const GameContext& ctx) {
     for (size_t i = 0; i < level->checkpoints.size(); ++i) {
         const Checkpoint& ring = level->checkpoints[i];
         const int index = static_cast<int>(i);
-        // next ring green, later rings amber, passed rings cyan
         const bool isNext = (index == ctx.nextCheckpoint);
         const bool isCleared = ring.passed || index < ctx.nextCheckpoint;
 
@@ -290,6 +292,22 @@ void drawTrajectoryPreview(const GameContext& ctx) {
     }
     glEnd();
     endGlowPoints();
+
+    const Vec3& tip = ctx.previewPoints.back();
+
+    beginGlowPoints(PREVIEW_END_GLOW_SIZE);
+    glBegin(GL_POINTS);
+    glColor4f(1.0f, 0.70f, 0.16f, 0.30f);
+    glVertex3f(tip.x, tip.y, tip.z);
+    glEnd();
+    endGlowPoints();
+
+    beginGlowPoints(PREVIEW_END_CORE_SIZE);
+    glBegin(GL_POINTS);
+    glColor4f(1.0f, 0.95f, 0.72f, 1.0f);
+    glVertex3f(tip.x, tip.y, tip.z);
+    glEnd();
+    endGlowPoints();
 }
 
 void drawLaunchArrow(const GameContext& ctx) {
@@ -355,7 +373,6 @@ void drawAsteroids(const GameContext& ctx) {
         const Asteroid& asteroid = level->asteroids[i];
 
         Vec3 pos = asteroid.currentPos;
-        // currentPos is still zero until Member 2 updates it, so use the orbit formula
         if (lengthSq(pos) < 1e-6f) {
             const float angle = asteroid.initialAngle + ctx.simTime * asteroid.orbitSpeed;
             pos = Vec3{
@@ -366,13 +383,17 @@ void drawAsteroids(const GameContext& ctx) {
 
         const float radius = (asteroid.radius > 0.0f) ? asteroid.radius : 0.45f;
         const float spin = asteroid.initialAngle * RAD_TO_DEG + static_cast<float>(i) * 37.0f;
+        const float tumbleSpeed = ASTEROID_TUMBLE_BASE + static_cast<float>(i) * ASTEROID_TUMBLE_STEP;
+        const float tumble = spin + ctx.simTime * tumbleSpeed;
 
         glPushMatrix();
         glTranslatef(pos.x, pos.y, pos.z);
-        glRotatef(spin, 0.35f, 1.0f, 0.2f);
+        glRotatef(tumble, 0.35f, 1.0f, 0.2f);
+        glRotatef(tumble * 0.62f, -0.8f, 0.25f, 0.55f);
         glScalef(1.0f, 0.82f, 0.92f);
         glColor3f(0.42f, 0.38f, 0.34f);
         glutSolidSphere(radius, 14, 12);
         glPopMatrix();
     }
 }
+
