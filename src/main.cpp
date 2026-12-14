@@ -30,7 +30,11 @@ void timerCallback(int value) {
     const float realDt = (g_lastTimeMs > 0) ? (nowMs - g_lastTimeMs) / 1000.0f : 0.016f;
     g_lastTimeMs = nowMs;
 
+    const auto prevBestScores = g_game.bestScores;
     updateGame(g_game, realDt);
+    if (g_game.bestScores != prevBestScores) {
+        saveBestScores(g_game);
+    }
     glutPostRedisplay();
     glutTimerFunc(16, timerCallback, 0);
 }
@@ -75,7 +79,7 @@ int main(int argc, char** argv) {
     glutCreateWindow("Orbit Launcher 3D");
 
     initOpenGL();
-        initGame(g_game);
+    initGame(g_game);
     loadBestScores(g_game);
 
     glutDisplayFunc(displayCallback);

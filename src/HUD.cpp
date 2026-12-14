@@ -1,7 +1,6 @@
 #include "HUD.h"
 #include <GL/freeglut.h>
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -66,12 +65,18 @@ void drawStar(float cx, float cy, float outerR, bool filled) {
 }
 
 std::string fmt1(float v) {
+    if (std::fabs(v) < 0.05f) {
+        v = 0.0f;
+    }
     char buf[32];
     std::snprintf(buf, sizeof(buf), "%.1f", static_cast<double>(v));
     return std::string(buf);
 }
 
 std::string fmt0(float v) {
+    if (std::fabs(v) < 0.5f) {
+        v = 0.0f;
+    }
     char buf[32];
     std::snprintf(buf, sizeof(buf), "%.0f", static_cast<double>(v));
     return std::string(buf);
@@ -166,21 +171,6 @@ void drawOverlayPanel(const std::string& title, int stars,
     glColor3f(0.70f, 0.78f, 0.90f);
     drawBitmapText(std::max(4.0f, (winW - textWidth(hint, textFont)) * 0.5f), y, hint, textFont);
 }
-
-// Saves automatically when a best score changes (the first call only records a baseline).
-void saveIfBestScoresChanged(const GameContext& ctx) {
-    static bool haveBaseline = false;
-    static std::array<int, 5> baseline{};
-    if (!haveBaseline) {
-        baseline = ctx.bestScores;
-        haveBaseline = true;
-        return;
-    }
-    if (baseline != ctx.bestScores) {
-        saveBestScores(ctx);
-        baseline = ctx.bestScores;
-    }
-}
 } // namespace
 
 void loadBestScores(GameContext& ctx) {
@@ -188,7 +178,7 @@ void loadBestScores(GameContext& ctx) {
     if (!in) {
         return; // No file yet: keep the defaults.
     }
-    std::array<int, 5> loaded = ctx.bestScores;
+    auto loaded = ctx.bestScores;
     for (std::size_t i = 0; i < loaded.size(); ++i) {
         int value = 0;
         if (!(in >> value)) {
@@ -200,7 +190,10 @@ void loadBestScores(GameContext& ctx) {
 }
 
 void saveBestScores(const GameContext& ctx) {
-    std::array<int, 5> merged = ctx.bestScores;
+    auto merged = ctx.bestScores;
+    for (int& score : merged) {
+        score = std::max(0, score);
+    }
     {
         std::ifstream in(BEST_SCORE_FILE);
         if (in) {
@@ -209,7 +202,7 @@ void saveBestScores(const GameContext& ctx) {
                 if (!(in >> value)) {
                     break;
                 }
-                merged[i] = std::max(merged[i], value);
+                merged[i] = std::max(merged[i], std::max(0, value));
             }
         }
     }
@@ -226,8 +219,6 @@ void renderHUD(const GameContext& ctx, int windowWidth, int windowHeight) {
     if (windowWidth <= 0 || windowHeight <= 0) {
         return;
     }
-
-    saveIfBestScoresChanged(ctx);
 
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
@@ -261,18 +252,16 @@ void renderHUD(const GameContext& ctx, int windowWidth, int windowHeight) {
 
         const float top = static_cast<float>(windowHeight) - 32.0f;
         const std::string levelName = (lvl.name != nullptr) ? lvl.name : "Unknown";
+        const std::string levelLine = "Level " + std::to_string(lvl.id) + "/" +
+                                      std::to_string(ctx.levels.size()) + ": " + levelName;
+        const std::string checkpointLine =
+            "Checkpoints: " + std::to_string(passed) + "/" + std::to_string(total);
+        const std::string attemptLine = "Attempt: " + std::to_string(ctx.attempts);
 
         glColor3f(0.90f, 0.95f, 1.0f);
-        drawBitmapText(MARGIN, top,
-                       "Level " + std::to_string(lvl.id) + "/" +
-                       std::to_string(ctx.levels.size()) + ": " + levelName,
-                       GLUT_BITMAP_HELVETICA_18);
-        drawBitmapText(MARGIN, top - LINE_HEIGHT,
-                       "Checkpoints: " + std::to_string(passed) + "/" + std::to_string(total),
-                       GLUT_BITMAP_HELVETICA_18);
-        drawBitmapText(MARGIN, top - 2.0f * LINE_HEIGHT,
-                       "Attempt: " + std::to_string(ctx.attempts),
-                       GLUT_BITMAP_HELVETICA_18);
+        drawBitmapText(MARGIN, top, levelLine, GLUT_BITMAP_HELVETICA_18);
+        drawBitmapText(MARGIN, top - LINE_HEIGHT, checkpointLine, GLUT_BITMAP_HELVETICA_18);
+        drawBitmapText(MARGIN, top - 2.0f * LINE_HEIGHT, attemptLine, GLUT_BITMAP_HELVETICA_18);
 
         // Fuel bar
         float fuelFrac = 0.0f;
@@ -280,6 +269,7 @@ void renderHUD(const GameContext& ctx, int windowWidth, int windowHeight) {
             fuelFrac = std::clamp(ctx.fuel / lvl.maxFuel, 0.0f, 1.0f);
         }
         const int fuelPercent = static_cast<int>(fuelFrac * 100.0f + 0.5f);
+        const std::string fuelPercentText = std::to_string(fuelPercent) + "%";
 
         const float fuelY = top - 3.0f * LINE_HEIGHT;
         const float barX = MARGIN + 70.0f;
@@ -307,18 +297,13 @@ void renderHUD(const GameContext& ctx, int windowWidth, int windowHeight) {
         glColor3f(0.90f, 0.95f, 1.0f);
         drawRectOutline(barX, barY, barW, FUEL_BAR_HEIGHT);
         drawBitmapText(barX + barW + 10.0f, fuelY,
-                       std::to_string(fuelPercent) + "%",
+                       fuelPercentText,
                        GLUT_BITMAP_HELVETICA_18);
 
-        // Live telemetry (top-right): speed, altitude, best score, aiming readout.
-        const float speed = std::sqrt(ctx.satVel.x * ctx.satVel.x +
-                                      ctx.satVel.y * ctx.satVel.y +
-                                      ctx.satVel.z * ctx.satVel.z);
-        const float dx = ctx.satPos.x - lvl.planet.pos.x;
-        const float dy = ctx.satPos.y - lvl.planet.pos.y;
-        const float dz = ctx.satPos.z - lvl.planet.pos.z;
+        // Live telemetry (top-right when room permits; stacked below fuel bar on narrow windows).
+        const float speed = length(ctx.satVel);
         const float altitude =
-            std::max(0.0f, std::sqrt(dx * dx + dy * dy + dz * dz) - lvl.planet.radius);
+            std::max(0.0f, distance(ctx.satPos, lvl.planet.pos) - lvl.planet.radius);
 
         std::vector<std::string> telemetry;
         telemetry.push_back("Speed: " + fmt1(speed) + " u/s");
@@ -330,12 +315,33 @@ void renderHUD(const GameContext& ctx, int windowWidth, int windowHeight) {
             telemetry.push_back("Power: " + fmt0(std::clamp(ctx.power, 0.0f, 1.0f) * 100.0f) + "%");
         }
 
+        float leftColumnEnd = MARGIN + std::max({
+            textWidth(levelLine, GLUT_BITMAP_HELVETICA_18),
+            textWidth(checkpointLine, GLUT_BITMAP_HELVETICA_18),
+            textWidth(attemptLine, GLUT_BITMAP_HELVETICA_18)
+        });
+        leftColumnEnd = std::max(
+            leftColumnEnd,
+            barX + barW + 10.0f + textWidth(fuelPercentText, GLUT_BITMAP_HELVETICA_18));
+
+        float maxTelemetryW = 0.0f;
+        for (const std::string& line : telemetry) {
+            maxTelemetryW = std::max(maxTelemetryW, textWidth(line, GLUT_BITMAP_HELVETICA_18));
+        }
+
+        const bool fitsTopRight =
+            static_cast<float>(windowWidth) - MARGIN - maxTelemetryW >= leftColumnEnd + MARGIN;
+
         glColor3f(0.90f, 0.95f, 1.0f);
         for (std::size_t i = 0; i < telemetry.size(); ++i) {
             const float w = textWidth(telemetry[i], GLUT_BITMAP_HELVETICA_18);
-            const float x = std::max(MARGIN, static_cast<float>(windowWidth) - MARGIN - w);
-            drawBitmapText(x, top - static_cast<float>(i) * LINE_HEIGHT,
-                           telemetry[i], GLUT_BITMAP_HELVETICA_18);
+            const float x = fitsTopRight
+                ? std::max(MARGIN, static_cast<float>(windowWidth) - MARGIN - w)
+                : MARGIN;
+            const float y = fitsTopRight
+                ? top - static_cast<float>(i) * LINE_HEIGHT
+                : fuelY - static_cast<float>(i + 1) * LINE_HEIGHT;
+            drawBitmapText(x, y, telemetry[i], GLUT_BITMAP_HELVETICA_18);
         }
     }
 
