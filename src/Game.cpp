@@ -152,6 +152,7 @@ void launchSatellite(GameContext& ctx) {
 void initGame(GameContext& ctx) {
     ctx.levels = createLevels();
     loadLevel(ctx, 0);
+    ctx.state = GameState::MENU;
 }
 
 void loadLevel(GameContext& ctx, int levelIndex) {
@@ -301,7 +302,18 @@ void updateGame(GameContext& ctx, float realDt) {
 }
 
 void handleKeyDown(GameContext& ctx, unsigned char key) {
+    if (key >= '1' && key <= '5') {
+        const int levelIndex = static_cast<int>(key - '1');
+        if (levelIndex < static_cast<int>(ctx.levels.size())) {
+            loadLevel(ctx, levelIndex);
+        }
+        return;
+    }
+
     if (key == 'r' || key == 'R') {
+        if (ctx.state == GameState::MENU) {
+            return;
+        }
         if (ctx.state == GameState::FLYING ||
             ctx.state == GameState::PAUSED ||
             ctx.state == GameState::CRASHED) {
