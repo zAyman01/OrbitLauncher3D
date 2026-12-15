@@ -25,10 +25,9 @@ constexpr float KEY_YAW_STEP_DEG = 5.0f;
 constexpr float KEY_PITCH_STEP_DEG = 3.0f;
 constexpr float MOUSE_SENSITIVITY = 0.5f;
 
-constexpr float MIN_CAMERA_DISTANCE = 5.0f;
+constexpr float MIN_CAMERA_DISTANCE = 8.0f;
 constexpr float MAX_CAMERA_DISTANCE = 60.0f;
 constexpr float ZOOM_STEP = 2.0f;
-constexpr float SCROLL_ZOOM_STEP = 2.0f;
 
 constexpr int MOON_ORBIT_SEGMENTS = 120;
 
@@ -54,25 +53,41 @@ float clampPitchDeg(float deg) {
     return clamp(deg, MIN_PITCH_DEG, MAX_PITCH_DEG);
 }
 
-void cycleCameraMode(CameraState& cam) {
-    switch (cam.mode) {
+void zoomCamera(CameraState& cam, float delta) {
+    cam.distance = clamp(cam.distance + delta, MIN_CAMERA_DISTANCE, MAX_CAMERA_DISTANCE);
+}
+
+void applyCameraPreset(CameraState& cam, CameraMode mode) {
+    cam.mode = mode;
+    switch (mode) {
     case CameraMode::OVERVIEW:
-        cam.mode = CameraMode::TOP_DOWN;
+        cam.yawDeg = OVERVIEW_YAW_DEG;
+        cam.pitchDeg = OVERVIEW_PITCH_DEG;
+        cam.distance = OVERVIEW_DISTANCE;
+        break;
+    case CameraMode::TOP_DOWN:
         cam.yawDeg = 0.0f;
         cam.pitchDeg = 90.0f;
         cam.distance = TOP_DOWN_DISTANCE;
         break;
-    case CameraMode::TOP_DOWN:
-        cam.mode = CameraMode::FOLLOW;
+    case CameraMode::FOLLOW:
         cam.yawDeg = FOLLOW_YAW_DEG;
         cam.pitchDeg = FOLLOW_PITCH_DEG;
         cam.distance = FOLLOW_DISTANCE;
         break;
+    }
+}
+
+void cycleCameraMode(CameraState& cam) {
+    switch (cam.mode) {
+    case CameraMode::OVERVIEW:
+        applyCameraPreset(cam, CameraMode::TOP_DOWN);
+        break;
+    case CameraMode::TOP_DOWN:
+        applyCameraPreset(cam, CameraMode::FOLLOW);
+        break;
     case CameraMode::FOLLOW:
-        cam.mode = CameraMode::OVERVIEW;
-        cam.yawDeg = OVERVIEW_YAW_DEG;
-        cam.pitchDeg = OVERVIEW_PITCH_DEG;
-        cam.distance = OVERVIEW_DISTANCE;
+        applyCameraPreset(cam, CameraMode::OVERVIEW);
         break;
     }
 }
@@ -264,37 +279,27 @@ bool handleCameraKey(CameraState& cam, unsigned char key) {
         return true;
     case '+':
     case '=':
-    cam.distance = clamp(
-        cam.distance - ZOOM_STEP,
-        MIN_CAMERA_DISTANCE,
-        MAX_CAMERA_DISTANCE
-    );
-    return true;
-
-   case '-':
-   case '_':
-    cam.distance = clamp(
-        cam.distance + ZOOM_STEP,
-        MIN_CAMERA_DISTANCE,
-        MAX_CAMERA_DISTANCE
-    );
-    return true;
-
-  case 'r':
-  case 'R':
-    cam.mode = CameraMode::OVERVIEW;
-    cam.yawDeg = OVERVIEW_YAW_DEG;
-    cam.pitchDeg = OVERVIEW_PITCH_DEG;
-    cam.distance = OVERVIEW_DISTANCE;
-    return true;
-    
-    
+        zoomCamera(cam, -ZOOM_STEP);
+        return true;
+    case '-':
+    case '_':
+        zoomCamera(cam, ZOOM_STEP);
+        return true;
+    case '0':
+        applyCameraPreset(cam, cam.mode);
+        return true;
     default:
         return false;
     }
 }
 
 void handleCameraMouse(CameraState& cam, int button, int state, int x, int y) {
+    if (button == 3 || button == 4) {
+        if (state == GLUT_DOWN) {
+            zoomCamera(cam, (button == 3) ? -ZOOM_STEP : ZOOM_STEP);
+        }
+        return;
+    }
     if (button != GLUT_LEFT_BUTTON) {
         return;
     }
@@ -323,18 +328,3 @@ void handleCameraMotion(CameraState& cam, int x, int y) {
     cam.lastMouseX = x;
     cam.lastMouseY = y;
 }
-void handleCameraScroll(CameraState& cam, int direction) {
-    if (direction > 0) {
-        cam.distance -= SCROLL_ZOOM_STEP;
-    }
-    else if (direction < 0) {
-        cam.distance += SCROLL_ZOOM_STEP;
-    }
-
-    cam.distance = clamp(
-        cam.distance,
-        MIN_CAMERA_DISTANCE,
-        MAX_CAMERA_DISTANCE
-    );
-}
-
