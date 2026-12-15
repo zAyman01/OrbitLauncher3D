@@ -337,4 +337,4 @@ void handleCameraScroll(CameraState& cam, int direction) {
         MAX_CAMERA_DISTANCE
     );
 }
-void handleCameraScroll(CameraState& cam, int direction);
+
