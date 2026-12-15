@@ -27,3 +27,4 @@ void renderScene(const GameContext& ctx, const CameraState& cam);
 bool handleCameraKey(CameraState& cam, unsigned char key);
 void handleCameraMouse(CameraState& cam, int button, int state, int x, int y);
 void handleCameraMotion(CameraState& cam, int x, int y);
+void handleCameraScroll(CameraState& cam, int direction);
