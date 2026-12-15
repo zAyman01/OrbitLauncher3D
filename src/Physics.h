@@ -5,28 +5,21 @@
 #include <vector>
 
 // Owner: Member 1 (Tech Lead — Physics & Core Engine)
-// Fixed-timestep 3D inverse-square gravity, orbiting moon helper, and pre-launch trajectory preview.
+// Orbital mechanics: moving bodies, gravity, integration, collisions, and the pre-launch preview.
+// Live flight and the preview share every function here, so the preview is exactly what you fly.
 
 constexpr float FIXED_DT = 1.0f / 120.0f;
-constexpr float GRAVITY_G = 320.0f;
-constexpr float GRAVITY_SOFTENING_SQ = 0.01f;
+constexpr float SATELLITE_RADIUS = 0.32f;
 
-// Computes the moon's 3D body state at `simTime` along a circular orbit around (0, 0, 0).
-// Units: `initialAngle` in radians, `orbitSpeed` in rad/s, `inclinationDeg` in degrees.
-// Callers must check `moon.enabled` first. Position is
-// `(R*cos(a), R*sin(a)*sin(inc), R*sin(a)*cos(inc))`; for Renderer guide rings, sample
-// `computeMoonBody` directly or apply `glRotatef(-moon.inclinationDeg, 1, 0, 0)` to an X-Z circle.
-Body computeMoonBody(const MoonConfig& moon, float simTime);
+// The moon and asteroids follow fixed circular orbits, so their state depends only on `time`.
+Body computeMoonBody(const MoonConfig& moon, float time);
+Vec3 computeAsteroidPos(const Asteroid& asteroid, float time);
 
-Vec3 computeGravityAccel(const Vec3& satPos, const Body& planet, const Body* moonOpt);
+// Moves the satellite from `time` to `time + FIXED_DT` under planet and moon gravity.
+void stepSatellite(const LevelData& level, Vec3& pos, Vec3& vel, float time);
 
-void stepSatellite(Vec3& pos, Vec3& vel, const Body& planet, const Body* moonOpt, float dt);
+// Returns why a satellite at `pos` is lost at `time`, or nullptr while it is still flying.
+const char* findCrashReason(const LevelData& level, const Vec3& pos, float time);
 
-// Simulates `steps` fixed sub-steps (`FIXED_DT`) from `(startPos, startVel, simTime)`
-// using `stepSatellite()` and predicted moon gravity, sampling every 5th step and
-// stopping early on planet/moon impact or deep-space escape.
-std::vector<Vec3> predictTrajectory(const LevelData& level,
-                                    const Vec3& startPos,
-                                    const Vec3& startVel,
-                                    float simTime,
-                                    int steps);
+// Path points of a launch from `level.launchPos`, ending early where the satellite would crash.
+std::vector<Vec3> predictTrajectory(const LevelData& level, const Vec3& launchVelocity);
