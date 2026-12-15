@@ -64,6 +64,14 @@ void mouseMotionCallback(int x, int y) {
     handleCameraMotion(g_camera, x, y);
     glutPostRedisplay();
 }
+void mouseWheelCallback(int wheel, int direction, int x, int y) {
+    (void)wheel;
+    (void)x;
+    (void)y;
+
+    handleCameraScroll(g_camera, direction);
+    glutPostRedisplay();
+}
 
 void specialCallback(int key, int x, int y) {
     (void)x;
@@ -87,6 +95,7 @@ int main(int argc, char** argv) {
     glutKeyboardFunc(keyboardCallback);
     glutSpecialFunc(specialCallback);
     glutMouseFunc(mouseCallback);
+    glutMouseWheelFunc(mouseWheelCallback);
     glutMotionFunc(mouseMotionCallback);
     glutTimerFunc(16, timerCallback, 0);
 
