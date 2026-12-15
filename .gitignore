@@ -29,10 +29,6 @@ ipch/
 *.ipdb
 *.iobj
 
-# Local FreeGLUT binaries (avoid mixing MinGW .a and MSVC .lib in Git)
-libs/freeglut/*
-!libs/freeglut/README.txt
-
 # Runtime / local game state
 best_score.txt
 

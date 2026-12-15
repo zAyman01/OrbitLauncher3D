@@ -24,6 +24,14 @@
 
 ---
 
+## Tests and Performance
+- Run the `OrbitTests` target (or `ctest` in the build folder) after changing physics, levels, or game rules. It checks that all 9 levels can still be won.
+- The game runs on Windows only: it uses the Windows font renderer for its text.
+- Textures are painted at startup, so the window takes 1 to 3 seconds to appear.
+- The game runs at the monitor's refresh rate. Use a **Release** build when showing it.
+
+---
+
 ## Quick Git Rules
 - Never push directly to `main`.
 - Branch off `main` as `feature/<your-name>-<task>` (see [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md)).

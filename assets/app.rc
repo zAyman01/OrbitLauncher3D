@@ -1,0 +1,2 @@
+// FreeGLUT uses the icon with exactly this name for the game window; Windows shows it for the .exe.
+GLUT_ICON ICON "icon.ico"
