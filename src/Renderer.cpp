@@ -25,6 +25,11 @@ constexpr float KEY_YAW_STEP_DEG = 5.0f;
 constexpr float KEY_PITCH_STEP_DEG = 3.0f;
 constexpr float MOUSE_SENSITIVITY = 0.5f;
 
+constexpr float MIN_CAMERA_DISTANCE = 5.0f;
+constexpr float MAX_CAMERA_DISTANCE = 60.0f;
+constexpr float ZOOM_STEP = 2.0f;
+constexpr float SCROLL_ZOOM_STEP = 2.0f;
+
 constexpr int MOON_ORBIT_SEGMENTS = 120;
 
 const LevelData* activeLevel(const GameContext& ctx) {
@@ -257,6 +262,33 @@ bool handleCameraKey(CameraState& cam, unsigned char key) {
             cam.pitchDeg = clampPitchDeg(cam.pitchDeg - KEY_PITCH_STEP_DEG);
         }
         return true;
+    case '+':
+    case '=':
+    cam.distance = clamp(
+        cam.distance - ZOOM_STEP,
+        MIN_CAMERA_DISTANCE,
+        MAX_CAMERA_DISTANCE
+    );
+    return true;
+
+   case '-':
+   case '_':
+    cam.distance = clamp(
+        cam.distance + ZOOM_STEP,
+        MIN_CAMERA_DISTANCE,
+        MAX_CAMERA_DISTANCE
+    );
+    return true;
+
+  case 'r':
+  case 'R':
+    cam.mode = CameraMode::OVERVIEW;
+    cam.yawDeg = OVERVIEW_YAW_DEG;
+    cam.pitchDeg = OVERVIEW_PITCH_DEG;
+    cam.distance = OVERVIEW_DISTANCE;
+    return true;
+    
+    
     default:
         return false;
     }
@@ -291,3 +323,18 @@ void handleCameraMotion(CameraState& cam, int x, int y) {
     cam.lastMouseX = x;
     cam.lastMouseY = y;
 }
+void handleCameraScroll(CameraState& cam, int direction) {
+    if (direction > 0) {
+        cam.distance -= SCROLL_ZOOM_STEP;
+    }
+    else if (direction < 0) {
+        cam.distance += SCROLL_ZOOM_STEP;
+    }
+
+    cam.distance = clamp(
+        cam.distance,
+        MIN_CAMERA_DISTANCE,
+        MAX_CAMERA_DISTANCE
+    );
+}
+void handleCameraScroll(CameraState& cam, int direction);
