@@ -66,6 +66,7 @@ OrbitLauncher3D/
 ├── CMakeLists.txt            # Build config (C++17 + OpenGL + FreeGLUT)
 ├── README.md                 # Project overview and controls
 ├── assets/                   # Game icon
+├── submission/               # Report and presentation (PDF) with their HTML sources
 ├── docs/
 │   ├── SETUP.md              # Visual Studio, CLion, and Git setup
 │   ├── DESIGN.md             # Rubric mapping, physics math, levels, module contracts

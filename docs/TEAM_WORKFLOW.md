@@ -41,19 +41,19 @@ Because the project uses `CMakeLists.txt` instead of `.sln` / `.vcxproj` XML fil
 - [ ] Verify every teammate can configure, build, and launch the golden-planet skeleton window on their machine.
 
 ### Phase 2: Playable 3D MVP — Core 1.0 pt + 3D Bonus (Days 2–3)
-- [ ] **Member 1**: `Vec3` math + 3D inverse-square gravity + fixed timestep loop.
-- [ ] **Member 2**: `AIMING` → `FLYING` → `CRASHED` / `LEVEL_WON` loop + Level 1 data + ordered ring crossing check.
-- [ ] **Member 3**: Perspective 3D camera + `GL_LIGHT0` + golden `glutSolidSphere` planet + starfield.
-- [ ] **Member 4**: Satellite sphere + `glutSolidTorus` rings + launch arrow + dotted trail.
-- [ ] **Member 5**: Minimal 2D HUD (`gluOrtho2D`) showing Checkpoints `0/3`, Fuel %, and `CRASHED / WIN` text.
+- [x] **Member 1**: `Vec3` math + 3D inverse-square gravity + fixed timestep loop.
+- [x] **Member 2**: `AIMING` → `FLYING` → `CRASHED` / `LEVEL_WON` loop + Level 1 data + ordered ring crossing check.
+- [x] **Member 3**: Perspective 3D camera + `GL_LIGHT0` + golden `glutSolidSphere` planet + starfield.
+- [x] **Member 4**: Satellite sphere + `glutSolidTorus` rings + launch arrow + dotted trail.
+- [x] **Member 5**: Minimal 2D HUD (`gluOrtho2D`) showing Checkpoints `0/3`, Fuel %, and `CRASHED / WIN` text.
 - **Milestone**: You can aim in 3D, launch, orbit the golden planet, pass 3 torus rings in order, or crash and press `R` to reset.
 
 ### Phase 3: All Feature Rubric Points + 5 Levels (Days 4–5)
-- [ ] **Member 1**: Pre-launch `predictTrajectory()` matching live physics (including moon prediction).
-- [ ] **Member 2**: Complete Levels 1–5 with distinct planet masses/radii, 3D inclined rings, moon parameters, asteroids, `T` mid-flight burst, and star rating logic.
-- [ ] **Member 3**: Orbiting moon rendering + `J/L/I/K` / mouse-drag camera orbit + `C` camera presets (**Overview**, **Top-Down**, **Follow**).
-- [ ] **Member 4**: Fading alpha dotted trail, pulsing active ring highlight, `T` thruster flare, and 3D asteroid models.
-- [ ] **Member 5**: Full HUD (live Speed & Altitude, Pause screen, Win/Summary screen with stars, `best_score.txt` persistence).
+- [x] **Member 1**: Pre-launch `predictTrajectory()` matching live physics (including moon prediction).
+- [x] **Member 2**: Complete Levels 1–5 with distinct planet masses/radii, 3D inclined rings, moon parameters, asteroids, `T` mid-flight burst, and star rating logic.
+- [x] **Member 3**: Orbiting moon rendering + `J/L/I/K` / mouse-drag camera orbit + `C` camera presets (**Overview**, **Top-Down**, **Follow**).
+- [x] **Member 4**: Fading alpha dotted trail, pulsing active ring highlight, `T` thruster flare, and 3D asteroid models.
+- [x] **Member 5**: Full HUD (live Speed & Altitude, Pause screen, Win/Summary screen with stars, `best_score.txt` persistence).
 
 ### Phase 4: Tuning, QA & Oral Discussion Rehearsal (Day 6–7)
 - [ ] **Member 5** leads full rubric verification: play every level `1 → 9` to confirm each is fair, winnable with 3 stars, and free of collision glitches.
