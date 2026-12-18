@@ -191,7 +191,7 @@ main.cpp      window, input, frame loop
 ### Shared Header Contracts (Agree on these in Phase 1!)
 1. **`Math3D.h`**:
    - `struct Vec3 { float x, y, z; };`
-   - Inline helpers: `+`, `-`, `*`, `dot(a, b)`, `cross(a, b)`, `lengthSq(v)`, `length(v)`, `normalize(v)`, `wrapDegrees(deg)`.
+   - Inline helpers: `+`, `-`, `*`, `dot(a, b)`, `cross(a, b)`, `length(v)`, `distance(a, b)`, `normalize(v)`, `mix(a, b, t)`, `smoothstep(low, high, x)`, `wrapDegrees(deg)`.
 2. **`Level.h`**:
    - `struct Body { Vec3 pos; float radius; float mass; };`
    - `struct MoonConfig { float orbitRadius; float orbitSpeed; float initialAngle; float inclinationDeg; float radius; float mass; };`
